@@ -40,7 +40,7 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.True(model.Length > 0);
         }
 
-        [Fact(Skip = "BUG: InMemoryStorage.SaveAsync(json,name) stores a disposed MemoryStream so saved results cannot be read back — src/Bet.Extensions.ML/DataLoaders/InMemoryStorage.cs:37")]
+        [Fact]
         public async Task ModelCreation_SavedMetricsResult_CanBeLoaded()
         {
             var storage = _fixture.Provider.GetRequiredService<InMemoryStorage>();
@@ -51,7 +51,7 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.True(result.MicroAccuracyAverage > 0.5);
         }
 
-        [Fact(Skip = "BUG: InMemoryStorage.SaveAsync(json,name) stores a disposed MemoryStream so saved results cannot be read back — src/Bet.Extensions.ML/DataLoaders/InMemoryStorage.cs:37")]
+        [Fact]
         public async Task ModelLoader_LoadeResultAsync_ReturnsSavedMetrics()
         {
             var loader = _fixture.Provider.GetRequiredService<IOptionsMonitor<ModelLoaderOptions>>()
@@ -61,6 +61,19 @@ namespace Bet.Extensions.UnitTest.ML
 
             Assert.NotNull(result);
             Assert.True(result.MicroAccuracyAverage > 0.5);
+        }
+
+        [Fact]
+        public async Task InMemoryStorage_LoadAsync_CalledTwice_ReturnsEqualResults()
+        {
+            var storage = new InMemoryStorage();
+            await storage.SaveAsync("{\"Score\":0.75}", "m.json", CancellationToken.None);
+
+            var first = await storage.LoadAsync<Dictionary<string, double>>("m.json", CancellationToken.None);
+            var second = await storage.LoadAsync<Dictionary<string, double>>("m.json", CancellationToken.None);
+
+            Assert.Equal(0.75, first["Score"]);
+            Assert.Equal(first, second);
         }
 
         [Fact]

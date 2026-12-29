@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -32,7 +33,12 @@ namespace Bet.Extensions.ML.DataLoaders.ModelLoaders
                 async () =>
                 {
                     var ms = await LoadFunc(Options, cancellationToken);
-                    using (var reader = new StreamReader(ms))
+                    if (ms.CanSeek)
+                    {
+                        ms.Position = 0;
+                    }
+
+                    using (var reader = new StreamReader(ms, Encoding.UTF8, true, 1024, leaveOpen: true))
                     {
                         var obj = JsonConvert.DeserializeObject<TResult>(reader.ReadToEnd());
 
