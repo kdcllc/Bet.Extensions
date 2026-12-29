@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Identity;
 using Azure.Storage.Blobs.Models;
 
@@ -49,7 +53,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public void AddAzureStorageAccount_Binds_Default_Section_And_Applies_Configure()
         {
             var sp = Build(
-                new Dictionary<string, string>
+                new Dictionary<string, string?>
                 {
                     { "AzureStorage:DefaultAccount:Name", "mystorage" },
                     { "AzureStorage:DefaultAccount:Token", "sig" },
@@ -68,7 +72,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public void AddAzureStorageAccount_Falls_Back_To_Type_Name_Root_When_Root_Missing()
         {
             var sp = Build(
-                new Dictionary<string, string>
+                new Dictionary<string, string?>
                 {
                     { "StorageAccountOptions:DefaultAccount:Name", "fallback" },
                 },
@@ -83,7 +87,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public async Task Setup_Uses_ConnectionString_When_Valid()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount(configure: o => o.ConnectionString = StorageTestHelpers.DevConnectionString));
 
             var options = sp.GetRequiredService<IOptionsMonitor<StorageAccountOptions>>().Get(string.Empty);
@@ -99,7 +103,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public async Task Setup_Uses_Sas_Token_When_Name_And_Token_Provided()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount(configure: o =>
                 {
                     o.Name = "myaccount";
@@ -115,10 +119,77 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
+        public async Task Sas_Token_Is_Sent_As_Query_Signature_Without_Bearer_Header()
+        {
+            var handler = new RecordingHandler();
+
+            var request = await FirstRequestAsync(handler, o =>
+            {
+                o.Name = "myaccount";
+                o.Token = "?sv=2019&sig=abc";
+            });
+
+            Assert.Contains("sig=abc", request.Query);
+            Assert.Equal("myaccount.blob.core.windows.net", request.Host);
+            Assert.Null(request.Authorization);
+        }
+
+        [Fact]
+        public async Task Explicit_Credential_Is_Sent_As_Bearer_Token()
+        {
+            var handler = new RecordingHandler();
+
+            var request = await FirstRequestAsync(handler, o =>
+            {
+                o.Name = "myaccount";
+                o.Credential = Credential("explicit-token");
+            });
+
+            Assert.Equal("Bearer explicit-token", request.Authorization);
+            Assert.DoesNotContain("sig=", request.Query);
+        }
+
+        [Fact]
+        public async Task Credential_Registered_In_DI_Is_Sent_As_Bearer_Token()
+        {
+            var handler = new RecordingHandler();
+
+            var request = await FirstRequestAsync(
+                handler,
+                o => o.Name = "myaccount",
+                services => services.AddSingleton(Credential("di-token")));
+
+            Assert.Equal("Bearer di-token", request.Authorization);
+        }
+
+        [Fact]
+        public async Task Sas_Uri_Keeps_Its_Own_Endpoint_And_Derives_Queue_And_Table()
+        {
+            var handler = new RecordingHandler();
+            var sp = Build(
+                new Dictionary<string, string?>(),
+                s => s.AddAzureStorageAccount(configure: o =>
+                {
+                    o.Token = "https://sasaccount.blob.sovereign.test/?sv=1&sig=z";
+                    o.Transport = new HttpClientTransport(new HttpClient(handler));
+                }));
+            var account = await sp.GetRequiredService<IOptionsMonitor<StorageAccountOptions>>().Get(string.Empty).Account!.Value;
+
+            await CallAsync(() => account.BlobService.GetPropertiesAsync());
+            await CallAsync(() => account.QueueService.GetPropertiesAsync());
+            await CallAsync(() => account.TableService.GetPropertiesAsync());
+
+            Assert.Equal(
+                new[] { "sasaccount.blob.sovereign.test", "sasaccount.queue.sovereign.test", "sasaccount.table.sovereign.test" },
+                handler.Requests.Select(r => r.Host).ToArray());
+            Assert.All(handler.Requests, r => Assert.Contains("sig=z", r.Query));
+        }
+
+        [Fact]
         public async Task Setup_Accepts_Sas_Uri_And_Derives_Account_Name()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount(configure: o => o.Token = "https://sasaccount.blob.core.windows.net/?sv=2019&sig=abc"));
 
             var options = sp.GetRequiredService<IOptionsMonitor<StorageAccountOptions>>().Get(string.Empty);
@@ -132,7 +203,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public async Task Setup_Uses_Token_Credential_Endpoints_When_Only_Name_Provided()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount(configure: o => o.Name = "msiaccount"));
 
             var options = sp.GetRequiredService<IOptionsMonitor<StorageAccountOptions>>().Get(string.Empty);
@@ -168,7 +239,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         {
             var registered = new Mock<TokenCredential>().Object;
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s =>
                 {
                     s.AddSingleton(registered);
@@ -192,7 +263,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public void Setup_Throws_When_No_Connection_String_Or_Name()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount(configure: o =>
                 {
                     o.ConnectionString = string.Empty;
@@ -211,7 +282,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             var lazy = new Lazy<Task<StorageAccountClients>>(() => Task.FromResult(new Mock<StorageAccountClients>().Object));
 
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount(configure: o => o.Account = lazy));
 
             var options = sp.GetRequiredService<IOptionsMonitor<StorageAccountOptions>>().Get(string.Empty);
@@ -223,7 +294,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public void AddAzureBlobContainer_Registers_Service_And_Configures_Container()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount("acct").AddAzureBlobContainer("models", "modelcontainer"));
 
             var options = sp.GetRequiredService<IOptionsMonitor<StorageBlobOptions>>().Get("models");
@@ -237,7 +308,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public void AddAzureBlobContainer_Binds_Configuration_Section()
         {
             var sp = Build(
-                new Dictionary<string, string>
+                new Dictionary<string, string?>
                 {
                     { "StorageBlobs:StorageBlobOptions:ContainerName", "fromconfig" },
                 },
@@ -252,7 +323,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public void AddAzureQueue_Registers_Service_And_Configures_Queue()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount().AddAzureQueue("q", "myqueue", TimeSpan.FromSeconds(30)));
 
             var options = sp.GetRequiredService<IOptionsMonitor<StorageQueueOptions>>().Get("q");
@@ -266,7 +337,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public void AddAzureTable_Registers_Service_And_Configures_Table()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount().AddAzureTable("t", "mytable"));
 
             var options = sp.GetRequiredService<IOptionsMonitor<StorageTableOptions>>().Get("t");
@@ -279,7 +350,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public void AddAzureStorageForStaticFiles_Configures_FileProvider_Options()
         {
             var sp = Build(
-                new Dictionary<string, string>(),
+                new Dictionary<string, string?>(),
                 s => s.AddAzureStorageAccount("acct").AddAzureStorageForStaticFiles<StorageFileProviderOptions>(
                     "files",
                     configure: o =>
@@ -309,7 +380,78 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             Assert.False(new StorageFileProviderOptions().EnableDirectoryBrowsing);
         }
 
-        private static ServiceProvider Build(Dictionary<string, string> settings, Action<IServiceCollection>? configure = null)
+        private static TokenCredential Credential(string token)
+        {
+            var credential = new Mock<TokenCredential>();
+            credential.Setup(c => c.GetTokenAsync(It.IsAny<TokenRequestContext>(), It.IsAny<CancellationToken>()))
+                .Returns(new ValueTask<AccessToken>(new AccessToken(token, DateTimeOffset.UtcNow.AddHours(1))));
+            credential.Setup(c => c.GetToken(It.IsAny<TokenRequestContext>(), It.IsAny<CancellationToken>()))
+                .Returns(new AccessToken(token, DateTimeOffset.UtcNow.AddHours(1)));
+            return credential.Object;
+        }
+
+        private static async Task CallAsync(Func<Task> call)
+        {
+            try
+            {
+                await call();
+            }
+            catch (Exception)
+            {
+                // the canned empty response can't be parsed; only the outgoing request matters.
+            }
+        }
+
+        private static async Task<RecordedRequest> FirstRequestAsync(
+            RecordingHandler handler,
+            Action<StorageAccountOptions> configure,
+            Action<IServiceCollection>? services = null)
+        {
+            var sp = Build(
+                new Dictionary<string, string?>(),
+                s =>
+                {
+                    services?.Invoke(s);
+                    s.AddAzureStorageAccount(configure: o =>
+                    {
+                        configure(o);
+                        o.Transport = new HttpClientTransport(new HttpClient(handler));
+                    });
+                });
+            var account = await sp.GetRequiredService<IOptionsMonitor<StorageAccountOptions>>().Get(string.Empty).Account!.Value;
+
+            await CallAsync(() => account.BlobService.GetPropertiesAsync());
+
+            return handler.Requests.First();
+        }
+
+        private sealed class RecordedRequest
+        {
+            public string Host { get; set; } = string.Empty;
+
+            public string Query { get; set; } = string.Empty;
+
+            public string? Authorization { get; set; }
+        }
+
+        private sealed class RecordingHandler : HttpMessageHandler
+        {
+            public List<RecordedRequest> Requests { get; } = new List<RecordedRequest>();
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                Requests.Add(new RecordedRequest
+                {
+                    Host = request.RequestUri!.Host,
+                    Query = request.RequestUri.Query,
+                    Authorization = request.Headers.Authorization?.ToString(),
+                });
+
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(string.Empty) });
+            }
+        }
+
+        private static ServiceProvider Build(Dictionary<string, string?> settings, Action<IServiceCollection>? configure = null)
         {
             var services = new ServiceCollection();
             services.AddLogging();

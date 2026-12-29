@@ -37,21 +37,31 @@ namespace Bet.Extensions.AzureStorage.Options
 
         internal StorageAccountClients CreateClients(StorageAccountOptions options)
         {
+            var blobOptions = new BlobClientOptions();
+            var queueOptions = new QueueClientOptions();
+            var tableOptions = new TableClientOptions();
+            if (options.Transport != null)
+            {
+                blobOptions.Transport = options.Transport;
+                queueOptions.Transport = options.Transport;
+                tableOptions.Transport = options.Transport;
+            }
+
             if (!string.IsNullOrWhiteSpace(options.ConnectionString))
             {
                 _logger.LogInformation("[Azure Storage][Authentication] Using ConnectionString.");
 
                 return new StorageAccountClients(
-                    new BlobServiceClient(options.ConnectionString),
-                    new QueueServiceClient(options.ConnectionString),
-                    new TableServiceClient(options.ConnectionString));
+                    new BlobServiceClient(options.ConnectionString, blobOptions),
+                    new QueueServiceClient(options.ConnectionString, queueOptions),
+                    new TableServiceClient(options.ConnectionString, tableOptions));
             }
 
             if (!string.IsNullOrWhiteSpace(options.Token))
             {
-                var (sas, host) = ParseSas(options.Token);
+                var (sas, sasUri) = ParseSas(options.Token);
 
-                var accountName = !string.IsNullOrWhiteSpace(options.Name) ? options.Name : host;
+                var accountName = !string.IsNullOrWhiteSpace(options.Name) ? options.Name : AccountNameOf(sasUri);
                 if (accountName == null || accountName.Trim().Length == 0)
                 {
                     throw new ArgumentException($"'{nameof(options.Name)}' must be set when a SAS token is used!");
@@ -63,9 +73,9 @@ namespace Bet.Extensions.AzureStorage.Options
                 var credential = new AzureSasCredential(sas);
 
                 return new StorageAccountClients(
-                    new BlobServiceClient(Endpoint(accountName, "blob", options), credential),
-                    new QueueServiceClient(Endpoint(accountName, "queue", options), credential),
-                    new TableServiceClient(Endpoint(accountName, "table", options), credential));
+                    new BlobServiceClient(sasUri != null ? sasUri : Endpoint(accountName, "blob", options), credential, blobOptions),
+                    new QueueServiceClient(SasEndpoint(sasUri, "queue") ?? Endpoint(accountName, "queue", options), credential, queueOptions),
+                    new TableServiceClient(SasEndpoint(sasUri, "table") ?? Endpoint(accountName, "table", options), credential, tableOptions));
             }
 
             if (!string.IsNullOrWhiteSpace(options.Name))
@@ -76,9 +86,9 @@ namespace Bet.Extensions.AzureStorage.Options
                 _logger.LogInformation("[Azure Storage][Authentication] Using Token Credential: {credential}.", credential.GetType().Name);
 
                 return new StorageAccountClients(
-                    new BlobServiceClient(Endpoint(options.Name, "blob", options), credential),
-                    new QueueServiceClient(Endpoint(options.Name, "queue", options), credential),
-                    new TableServiceClient(Endpoint(options.Name, "table", options), credential));
+                    new BlobServiceClient(Endpoint(options.Name, "blob", options), credential, blobOptions),
+                    new QueueServiceClient(Endpoint(options.Name, "queue", options), credential, queueOptions),
+                    new TableServiceClient(Endpoint(options.Name, "table", options), credential, tableOptions));
             }
 
             throw new ArgumentException($"One of the following must be set: '{nameof(options.ConnectionString)}' or '{nameof(options.Name)}'!");
@@ -105,17 +115,39 @@ namespace Bet.Extensions.AzureStorage.Options
             return new Uri($"https://{accountName}.{service}.{suffix}");
         }
 
+        private static string? AccountNameOf(Uri? uri)
+        {
+            if (uri == null)
+            {
+                return null;
+            }
+
+            var dot = uri.Host.IndexOf('.');
+            return dot > 0 ? uri.Host.Substring(0, dot) : uri.Host;
+        }
+
+        // The queue and table endpoints are derived from a '<account>.blob.<suffix>' SAS Uri; null when not derivable.
+        private static Uri? SasEndpoint(Uri? sasUri, string service)
+        {
+            if (sasUri == null || sasUri.Host.IndexOf(".blob.", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return null;
+            }
+
+            var host = sasUri.Host.Replace(".blob.", "." + service + ".");
+            return new UriBuilder(sasUri.Scheme, host, sasUri.Port).Uri;
+        }
+
         /// <summary>
         /// Accepts a SAS token ('?sv=...' or 'sv=...') or a SAS Uri ('https://account.blob.core.windows.net/?sv=...').
+        /// The SAS Uri keeps its own endpoint (Azurite, sovereign clouds).
         /// </summary>
-        private static (string Sas, string? AccountName) ParseSas(string token)
+        private static (string Sas, Uri? Endpoint) ParseSas(string token)
         {
             if (Uri.TryCreate(token, UriKind.Absolute, out var uri)
                 && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
             {
-                var host = uri.Host;
-                var dot = host.IndexOf('.');
-                return (uri.Query.TrimStart('?'), dot > 0 ? host.Substring(0, dot) : host);
+                return (uri.Query.TrimStart('?'), new Uri(uri.GetLeftPart(UriPartial.Path)));
             }
 
             return (token.TrimStart('?'), null);

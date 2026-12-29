@@ -26,8 +26,8 @@ namespace Bet.Extensions.UnitTest.AzureStorage
 
             var payload = message.Convert<TestPayload>();
 
-            Assert.Equal("x", payload.Name);
-            Assert.Equal(7, payload.Count);
+            Assert.Equal("x", payload!.Name);
+            Assert.Equal(7, payload!.Count);
         }
 
         [Fact]
@@ -35,7 +35,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         {
             var message = QueuesModelFactory.PeekedMessage("id", "{\"Name\":\"p\",\"Count\":1}", 0);
 
-            Assert.Equal("p", message.Convert<TestPayload>().Name);
+            Assert.Equal("p", message.Convert<TestPayload>()!.Name);
         }
 
         [Fact]
@@ -45,8 +45,8 @@ namespace Bet.Extensions.UnitTest.AzureStorage
 
             var result = original.Convert().Convert<TestPayload>();
 
-            Assert.Equal(original.Name, result.Name);
-            Assert.Equal(original.Count, result.Count);
+            Assert.Equal(original.Name, result!.Name);
+            Assert.Equal(original.Count, result!.Count);
         }
 
         [Fact]

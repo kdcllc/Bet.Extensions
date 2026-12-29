@@ -14,7 +14,7 @@ namespace Bet.Extensions.UnitTest.ML
 {
     public class SpamAzureTableSourceLoader : SourceLoader<SpamInput>
     {
-        public override Func<SourceLoaderFile<SpamInput>, IServiceProvider, string, List<SpamInput>> ProcessFile { get; set; }
+        public override Func<SourceLoaderFile<SpamInput>, IServiceProvider, string, List<SpamInput>> ProcessFile { get; set; } = null!;
 
         public override IEnumerable<SpamInput> LoadData()
         {

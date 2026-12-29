@@ -25,7 +25,7 @@ namespace Bet.Extensions.UnitTest.ML
         {
             var modelName = "spamModel";
 
-            var settings = new Dictionary<string, string>
+            var settings = new Dictionary<string, string?>
             {
                 { "AzureVault:BaseUrl", "https://bet.vault.azure.net/" },
                 { "AzureStorage:DefaultAccount:Name", "betstorage" },
@@ -75,7 +75,7 @@ namespace Bet.Extensions.UnitTest.ML
             var modelName = "spamModel";
             var tableName = "spamdata";
 
-            var settings = new Dictionary<string, string>
+            var settings = new Dictionary<string, string?>
             {
                 { "AzureVault:BaseUrl", "https://bet.vault.azure.net/" },
                 { "AzureStorage:TableAccount:Name", "betstorage" },
@@ -113,7 +113,7 @@ namespace Bet.Extensions.UnitTest.ML
             var modelName = "spamModel";
             var tableName = "spamdata";
 
-            var settings = new Dictionary<string, string>
+            var settings = new Dictionary<string, string?>
             {
                 { "AzureVault:BaseUrl", "https://bet.vault.azure.net/" },
                 { "AzureStorage:TableAccount:Name", "betstorage" },

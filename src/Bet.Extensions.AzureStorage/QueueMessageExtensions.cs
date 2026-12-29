@@ -14,14 +14,14 @@ namespace Bet.Extensions.AzureStorage
         /// <typeparam name="T"></typeparam>
         /// <param name="message"></param>
         /// <returns></returns>
-        public static T Convert<T>(this QueueMessage message)
+        public static T? Convert<T>(this QueueMessage message)
         {
             if (message == null)
             {
                 throw new ArgumentNullException(nameof(message));
             }
 
-            return JsonConvert.DeserializeObject<T>(message.Body.ToString())!;
+            return JsonConvert.DeserializeObject<T>(message.Body.ToString());
         }
 
         /// <summary>
@@ -30,14 +30,14 @@ namespace Bet.Extensions.AzureStorage
         /// <typeparam name="T"></typeparam>
         /// <param name="message"></param>
         /// <returns></returns>
-        public static T Convert<T>(this PeekedMessage message)
+        public static T? Convert<T>(this PeekedMessage message)
         {
             if (message == null)
             {
                 throw new ArgumentNullException(nameof(message));
             }
 
-            return JsonConvert.DeserializeObject<T>(message.Body.ToString())!;
+            return JsonConvert.DeserializeObject<T>(message.Body.ToString());
         }
 
         /// <summary>
@@ -46,14 +46,14 @@ namespace Bet.Extensions.AzureStorage
         /// <typeparam name="T"></typeparam>
         /// <param name="message"></param>
         /// <returns></returns>
-        public static T Convert<T>(this BinaryData message)
+        public static T? Convert<T>(this BinaryData message)
         {
             if (message == null)
             {
                 throw new ArgumentNullException(nameof(message));
             }
 
-            return JsonConvert.DeserializeObject<T>(message.ToString())!;
+            return JsonConvert.DeserializeObject<T>(message.ToString());
         }
 
         /// <summary>

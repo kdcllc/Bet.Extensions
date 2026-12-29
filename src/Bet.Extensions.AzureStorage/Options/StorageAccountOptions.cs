@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 
 using Azure.Core;
+using Azure.Core.Pipeline;
 
 namespace Bet.Extensions.AzureStorage.Options
 {
@@ -46,5 +47,10 @@ namespace Bet.Extensions.AzureStorage.Options
         /// Returns <see cref="StorageAccountClients"/> instance based on configurations provided.
         /// </summary>
         public Lazy<Task<StorageAccountClients>>? Account { get; set; }
+
+        /// <summary>
+        /// Test seam: replaces the HTTP transport of the created clients.
+        /// </summary>
+        internal HttpPipelineTransport? Transport { get; set; }
     }
 }

@@ -250,6 +250,11 @@ namespace Bet.Extensions.AzureStorage
             {
                 items.Add(processResult(item));
 
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
                 if (maxResults != null && items.Count >= maxResults.Value)
                 {
                     break;

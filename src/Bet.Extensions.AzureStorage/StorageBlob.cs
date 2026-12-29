@@ -227,23 +227,10 @@ namespace Bet.Extensions.AzureStorage
                 throw new ArgumentNullException(nameof(content));
             }
 
-            string generatedBlobName;
-            using (var stream = new MemoryStream(content)
-            {
-                Position = 0
-            })
-            {
-#pragma warning disable CS8600 // Converting null literal or possible null value to non-nullable type.
-                generatedBlobName = await AddAsync(named, stream, blobId, contentType, cancellationToken);
-#pragma warning restore CS8600 // Converting null literal or possible null value to non-nullable type.
-            }
+            using var stream = new MemoryStream(content);
 
-            if (generatedBlobName == null)
-            {
-                throw new ApplicationException("Failed to Add the file");
-            }
-
-            return generatedBlobName;
+            // the stream upload always returns the blob name.
+            return (await AddAsync(named, stream, blobId, contentType, cancellationToken))!;
         }
 
         // <inheritdoc />

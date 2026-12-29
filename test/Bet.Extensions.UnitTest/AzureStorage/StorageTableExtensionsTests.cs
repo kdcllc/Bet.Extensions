@@ -68,6 +68,28 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
+        public async Task ForEachQueryResultAsync_Stops_When_Cancelled()
+        {
+            _table.Setup(t => t.QueryAsync<TestEntity>("f", null, null, It.IsAny<CancellationToken>()))
+                .Returns(StorageTestHelpers.AsyncPages<TestEntity>(
+                    new[] { new TestEntity { RowKey = "1" }, new TestEntity { RowKey = "2" } },
+                    new[] { new TestEntity { RowKey = "3" } }));
+            using var cts = new CancellationTokenSource();
+
+            var result = await _table.Object.ForEachQueryResultAsync<TestEntity>(
+                "f",
+                e =>
+                {
+                    cts.Cancel();
+                    return e;
+                },
+                null,
+                cts.Token);
+
+            Assert.Equal("1", Assert.Single(result).RowKey);
+        }
+
+        [Fact]
         public async Task ExecuteQueryAsync_Expression_Overload_Collects_Results()
         {
             _table.Setup(t => t.QueryAsync<TestEntity>(It.IsAny<Expression<Func<TestEntity, bool>>>(), null, null, It.IsAny<CancellationToken>()))
