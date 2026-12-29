@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
-using CsvHelper;
 using CsvHelper.Configuration;
 
 namespace Bet.Extensions.ML.Helpers
@@ -18,9 +17,7 @@ namespace Bet.Extensions.ML.Helpers
 
             using var resource = assembly.GetManifestResourceStream($"{assembly.GetName().Name}.{fileName}");
             using var reader = new StreamReader(resource);
-            using var csv = new CsvReader(reader, configuration);
-            var records = csv.GetRecords<TData>();
-            return records.ToList();
+            return CsvRecordMapper.Read<TData>(reader, configuration);
         }
 
         public static List<TData> GetRecords<TData>(

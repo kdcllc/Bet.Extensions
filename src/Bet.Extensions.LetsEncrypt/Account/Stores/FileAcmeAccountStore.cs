@@ -29,7 +29,7 @@ namespace Bet.Extensions.LetsEncrypt.Account.Stores
                 return await Task.FromResult<IKey?>(null);
             }
 
-            var text = await File.ReadAllTextAsync(fullPath, cancellationToken);
+            var text = await FileCompat.ReadAllTextAsync(fullPath, cancellationToken);
 
             return KeyFactory.FromPem(text);
         }
@@ -48,7 +48,7 @@ namespace Bet.Extensions.LetsEncrypt.Account.Stores
             var text = value.ToPem();
             var bytes = Encoding.UTF8.GetBytes(text);
 
-            await File.WriteAllBytesAsync(fullPath, bytes);
+            await FileCompat.WriteAllBytesAsync(fullPath, bytes);
         }
     }
 }

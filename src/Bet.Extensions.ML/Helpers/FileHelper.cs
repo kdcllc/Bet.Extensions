@@ -5,7 +5,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 
-using CsvHelper;
 using CsvHelper.Configuration;
 
 namespace Bet.Extensions.ML.Helpers
@@ -17,11 +16,7 @@ namespace Bet.Extensions.ML.Helpers
             CsvConfiguration configuration) where TData : class
         {
             using var reader = new StreamReader(fileLocation);
-            using (var csv = new CsvReader(reader, configuration))
-            {
-                var records = csv.GetRecords<TData>();
-                return records.ToList();
-            }
+            return CsvRecordMapper.Read<TData>(reader, configuration);
         }
 
         public static List<TData> GetRecords<TData>(
@@ -29,12 +24,7 @@ namespace Bet.Extensions.ML.Helpers
            CsvConfiguration configuration) where TData : class
         {
             using var reader = new StreamReader(stream);
-            configuration.BadDataFound = null;
-            using var csv = new CsvReader(reader, configuration);
-            {
-                var records = csv.GetRecords<TData>();
-                return records.ToList();
-            }
+            return CsvRecordMapper.Read<TData>(reader, configuration);
         }
 
         public static List<TData> GetRecords<TData>(
@@ -124,14 +114,7 @@ namespace Bet.Extensions.ML.Helpers
                 using var unzippedFile = entry.Open(); // assume that a single file is in the zip.
 
                 using var reader = new StreamReader(unzippedFile);
-                using var csv = new CsvReader(reader, configuration);
-
-                var records = csv.GetRecords<TData>().ToList();
-
-                if (records != null)
-                {
-                    result.AddRange(records);
-                }
+                result.AddRange(CsvRecordMapper.Read<TData>(reader, configuration));
             }
 
             archive.Dispose();
@@ -167,13 +150,8 @@ namespace Bet.Extensions.ML.Helpers
         {
             using var stream = new MemoryStream();
             using var streamWrite = new StreamWriter(stream);
-            using var csvWriter = new CsvWriter(streamWrite, configuration);
 
-            // 1. write records to stream
-            // https://github.com/JoshClose/CsvHelper/blob/f68a5a1cdecb4e4f7b2a536b0ce482deb95acda5/src/CsvHelper.Website/input/migration/v20/index.md#automap
-            csvWriter.Context.AutoMap<T>();
-
-            csvWriter.WriteRecords(records);
+            CsvRecordMapper.Write(streamWrite, records, configuration);
             streamWrite.Flush();
             stream.Seek(0, SeekOrigin.Begin);
 

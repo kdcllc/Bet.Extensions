@@ -38,7 +38,7 @@ namespace Bet.Extensions.LetsEncrypt.Order.Stores
                 return null;
             }
 
-            var json = await File.ReadAllTextAsync(fullPath, cancellationToken);
+            var json = await FileCompat.ReadAllTextAsync(fullPath, cancellationToken);
 
             return JsonConvert.DeserializeObject<T>(json);
         }
@@ -54,7 +54,7 @@ namespace Bet.Extensions.LetsEncrypt.Order.Stores
             }
 
             var json = JsonConvert.SerializeObject(value, Formatting.Indented);
-            await File.WriteAllTextAsync(fullPath, json, cancellationToken);
+            await FileCompat.WriteAllTextAsync(fullPath, json, cancellationToken);
         }
     }
 }

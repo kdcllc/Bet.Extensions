@@ -116,14 +116,30 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
         public async Task CompleteOrder_Valid_Challenge_Returns_Pfx_And_Deletes_Challenge()
         {
             var order = SetupOrder();
-            var pem = LetsEncryptTestHelpers.CreateCertificate("a.example.com", DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(30));
-            var chainPem = Pem(pem) + "\n" + Pem(pem);
+            var issuer = LetsEncryptTestHelpers.CreateCertificate("issuer.example.com", DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(30));
+            byte[]? csrBytes = null;
             var valid = new Certes.Acme.Resource.Order { Status = OrderStatus.Valid, Identifiers = new[] { new Identifier { Type = IdentifierType.Dns, Value = "a.example.com" } } };
-            order.Setup(x => x.Finalize(It.IsAny<byte[]>())).ReturnsAsync(valid);
+            order.Setup(x => x.Finalize(It.IsAny<byte[]>())).Callback<byte[]>(b => csrBytes = b).ReturnsAsync(valid);
             order.SetupSequence(x => x.Resource())
                 .ReturnsAsync(new Certes.Acme.Resource.Order { Status = OrderStatus.Ready, Identifiers = new[] { new Identifier { Type = IdentifierType.Dns, Value = "a.example.com" } } })
                 .ReturnsAsync(valid);
-            order.Setup(x => x.Download(It.IsAny<string>())).ReturnsAsync(new CertificateChain(chainPem));
+            order.Setup(x => x.Download(It.IsAny<string>())).ReturnsAsync(() =>
+            {
+                // Certes 4 verifies that the leaf certificate matches the generated private key, so sign the CSR public key.
+                var csr = System.Security.Cryptography.X509Certificates.CertificateRequest.LoadSigningRequest(
+                    csrBytes!,
+                    System.Security.Cryptography.HashAlgorithmName.SHA256,
+                    System.Security.Cryptography.X509Certificates.CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
+                var leafRequest = new System.Security.Cryptography.X509Certificates.CertificateRequest(csr.SubjectName, csr.PublicKey, System.Security.Cryptography.HashAlgorithmName.SHA256);
+                using var leafCert = leafRequest.Create(
+                    issuer.SubjectName,
+                    System.Security.Cryptography.X509Certificates.X509SignatureGenerator.CreateForRSA(issuer.GetRSAPrivateKey()!, System.Security.Cryptography.RSASignaturePadding.Pkcs1),
+                    DateTimeOffset.Now.AddDays(-1),
+                    DateTimeOffset.Now.AddDays(29),
+                    Guid.NewGuid().ToByteArray());
+                var leaf = leafCert;
+                return new CertificateChain(Pem(leaf) + "\n" + Pem(issuer));
+            });
             var ch = Challenge(ChallengeTypes.Http01, "tok", "authz", ChallengeStatus.Valid);
             var started = await _client.StartOrderAsync("n", _ => Task.FromResult(ch.Object), CancellationToken.None);
             var store = _sp.GetServices<IAcmeChallengeStore>().OfType<InMemoryChallengeStore>().First();
