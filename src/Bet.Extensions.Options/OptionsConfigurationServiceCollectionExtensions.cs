@@ -152,7 +152,7 @@ namespace Microsoft.Extensions.DependencyInjection
 
             var rootSection = sectionName ?? typeof(TOptions).Name;
 
-            services.AddSingleton<IConfigureOptions<TOptions>>(sp => new OptionsConfiguration<TOptions>(sp.GetService<IConfiguration>(), rootSection, configure));
+            services.AddSingleton<IConfigureOptions<TOptions>>(sp => new OptionsConfiguration<TOptions>(sp.GetRequiredService<IConfiguration>(), rootSection, configure));
             return services;
         }
     }

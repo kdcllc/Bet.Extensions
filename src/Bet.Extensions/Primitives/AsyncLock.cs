@@ -37,7 +37,7 @@ namespace System.Threading
             }
 
             return waitTask.ContinueWith(
-                (_, state) => new LockRelease((AsyncLock)state),
+                (_, state) => new LockRelease((AsyncLock)state!),
                 this,
                 cancellationToken,
                 TaskContinuationOptions.ExecuteSynchronously,

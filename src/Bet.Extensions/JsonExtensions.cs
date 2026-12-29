@@ -10,7 +10,7 @@ namespace Bet.Extensions
             using (var memoryStream = new MemoryStream(byteArray))
             {
                 var ser = new DataContractJsonSerializer(typeof(T));
-                return (T)ser.ReadObject(memoryStream);
+                return (T)ser.ReadObject(memoryStream)!;
             }
         }
     }
