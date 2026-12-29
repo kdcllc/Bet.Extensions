@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,14 +9,14 @@ namespace Bet.Extensions.LetsEncrypt
     {
         public static Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default)
 #if NETSTANDARD2_0
-            => Task.FromResult(File.ReadAllText(path));
+            => Run(cancellationToken, () => File.ReadAllText(path));
 #else
             => File.ReadAllTextAsync(path, cancellationToken);
 #endif
 
         public static Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken = default)
 #if NETSTANDARD2_0
-            => Task.FromResult(File.ReadAllBytes(path));
+            => Run(cancellationToken, () => File.ReadAllBytes(path));
 #else
             => File.ReadAllBytesAsync(path, cancellationToken);
 #endif
@@ -23,8 +24,11 @@ namespace Bet.Extensions.LetsEncrypt
         public static Task WriteAllTextAsync(string path, string contents, CancellationToken cancellationToken = default)
         {
 #if NETSTANDARD2_0
-            File.WriteAllText(path, contents);
-            return Task.CompletedTask;
+            return Run(cancellationToken, () =>
+            {
+                File.WriteAllText(path, contents);
+                return true;
+            });
 #else
             return File.WriteAllTextAsync(path, contents, cancellationToken);
 #endif
@@ -33,11 +37,25 @@ namespace Bet.Extensions.LetsEncrypt
         public static Task WriteAllBytesAsync(string path, byte[] bytes, CancellationToken cancellationToken = default)
         {
 #if NETSTANDARD2_0
-            File.WriteAllBytes(path, bytes);
-            return Task.CompletedTask;
+            return Run(cancellationToken, () =>
+            {
+                File.WriteAllBytes(path, bytes);
+                return true;
+            });
 #else
             return File.WriteAllBytesAsync(path, bytes, cancellationToken);
 #endif
         }
+
+#if NETSTANDARD2_0
+        // Cooperative cancellation: checked before and after the synchronous IO.
+        private static Task<T> Run<T>(CancellationToken cancellationToken, Func<T> io)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = io();
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(result);
+        }
+#endif
     }
 }

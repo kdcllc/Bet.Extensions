@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 
@@ -14,6 +14,8 @@ using Bet.Extensions.LetsEncrypt.Order.Stores;
 using DnsClient;
 
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using static System.Environment;
 
@@ -40,7 +42,7 @@ namespace Microsoft.Extensions.DependencyInjection
                         }
                         else
                         {
-                            options.RootPath = rootPath;
+                            options.RootPath = rootPath!;
                         }
 
                         options.Configured = true;
@@ -109,7 +111,7 @@ namespace Microsoft.Extensions.DependencyInjection
                     }
                     else
                     {
-                        options.RootPath = rootPath;
+                        options.RootPath = rootPath!;
                     }
 
                     options.Configured = true;
@@ -194,7 +196,7 @@ namespace Microsoft.Extensions.DependencyInjection
                     }
                     else
                     {
-                        options.RootPath = rootPath;
+                        options.RootPath = rootPath!;
                     }
 
                     options.NamedOption = builder.Name;
@@ -213,7 +215,15 @@ namespace Microsoft.Extensions.DependencyInjection
         {
             builder.Services.AddScoped((sp) => new LookupClient(new LookupClientOptions { UseCache = false }));
 
-            builder.Services.AddScoped<AzureDnsChallenge>();
+            builder.Services.AddScoped<ILookupClient>(sp => sp.GetRequiredService<LookupClient>());
+            builder.Services.AddSingleton<AzureArmClientFactory>();
+            builder.Services.AddSingleton<IAzureDnsClient, ArmDnsClient>();
+            builder.Services.AddSingleton<IAppServiceCertificateBinder, ArmAppServiceCertificateBinder>();
+            builder.Services.AddScoped(sp => new AzureDnsChallenge(
+                sp.GetRequiredService<ILookupClient>(),
+                sp.GetRequiredService<IOptionsMonitor<AzureAuthenticationOptions>>(),
+                sp.GetRequiredService<IAzureDnsClient>(),
+                sp.GetRequiredService<ILogger<AzureDnsChallenge>>()));
 
             builder.Services
                     .AddOptions<AzureAuthenticationOptions>(builder.Name)

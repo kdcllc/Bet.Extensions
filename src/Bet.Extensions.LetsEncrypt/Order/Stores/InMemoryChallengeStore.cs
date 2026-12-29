@@ -26,14 +26,14 @@ namespace Bet.Extensions.LetsEncrypt.Order.Stores
             return Task.Run(() => _store.TryRemove(name, out var value));
         }
 
-        public Task<T> LoadAsync<T>(string name, CancellationToken cancellationToken) where T : class
+        public Task<T?> LoadAsync<T>(string name, CancellationToken cancellationToken) where T : class
         {
             if (_store.TryGetValue(name, out var json))
             {
-                return Task.Run(() => JsonConvert.DeserializeObject<T>(json), cancellationToken);
+                return Task.Run(() => JsonConvert.DeserializeObject<T>(json), cancellationToken)!;
             }
 
-            return Task.FromResult<T>(null!);
+            return Task.FromResult<T?>(null);
         }
 
         public Task SaveAsync<T>(T value, string name, CancellationToken cancellationToken)

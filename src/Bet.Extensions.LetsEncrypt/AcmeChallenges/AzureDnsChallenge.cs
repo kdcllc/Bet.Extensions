@@ -1,23 +1,17 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Bet.Extensions.LetsEncrypt.Order;
 
 using DnsClient;
 
-using Microsoft.Azure.Management.Dns.Fluent;
-using Microsoft.Azure.Management.Dns.Fluent.Models;
-using Microsoft.Azure.Management.ResourceManager.Fluent;
-using Microsoft.Azure.Management.ResourceManager.Fluent.Authentication;
-using Microsoft.Azure.Management.ResourceManager.Fluent.Core;
-using Microsoft.Azure.Services.AppAuthentication;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.Rest;
 
 namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
 {
@@ -26,93 +20,77 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
         private const string DnsChallengeNameFormat = "_acme-challenge.{0}";
         private const string WildcardRegex = "^\\*\\.";
 
-        private readonly LookupClient _lookupClient;
+        private readonly ILookupClient _lookupClient;
+        private readonly IAzureDnsClient _dnsClient;
         private readonly ILogger<AzureDnsChallenge> _logger;
-
-        private IOptionsMonitor<AzureAuthenticationOptions> _optionsMonitor;
+        private readonly IOptionsMonitor<AzureAuthenticationOptions> _optionsMonitor;
 
         public AzureDnsChallenge(
             LookupClient lookupClient,
             IOptionsMonitor<AzureAuthenticationOptions> optionsMonitor,
             ILogger<AzureDnsChallenge> logger)
+            : this(lookupClient, optionsMonitor, new ArmDnsClient(), logger)
+        {
+        }
+
+        public AzureDnsChallenge(
+            ILookupClient lookupClient,
+            IOptionsMonitor<AzureAuthenticationOptions> optionsMonitor,
+            IAzureDnsClient dnsClient,
+            ILogger<AzureDnsChallenge> logger)
         {
             _lookupClient = lookupClient ?? throw new ArgumentNullException(nameof(lookupClient));
-            _optionsMonitor = optionsMonitor;
+            _optionsMonitor = optionsMonitor ?? throw new ArgumentNullException(nameof(optionsMonitor));
+            _dnsClient = dnsClient ?? throw new ArgumentNullException(nameof(dnsClient));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public async Task DnsAuthorizationAsync(string named, string instanceId, AcmeChallengeResponse challenge)
+        /// <summary>
+        /// Gets or sets the delay between DNS propagation checks.
+        /// </summary>
+        public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(10);
+
+        public async Task DnsAuthorizationAsync(string named, string instanceId, AcmeChallengeResponse challenge, CancellationToken cancellationToken = default)
         {
+            if (challenge == null)
+            {
+                throw new ArgumentNullException(nameof(challenge));
+            }
+
             var options = _optionsMonitor.Get(named);
 
-            using var dnsManagementClient = await CreateDnsManagementClientAsync(options);
-
-            var zone = (await dnsManagementClient.Zones.ListAsync()).FirstOrDefault(x => challenge.Domain.EndsWith(x?.Name!));
-            var resourceId = ParseResourceId(zone.Id);
+            var zoneNames = await _dnsClient.ListZoneNamesAsync(options, cancellationToken).ConfigureAwait(false);
+            var zoneName = zoneNames
+                .Where(x => challenge.Domain.EndsWith(x, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(x => x.Length)
+                .FirstOrDefault()
+                ?? throw new InvalidOperationException($"Azure DNS zone \"{challenge.Domain}\" is not found");
 
             var fullDomainName = GetChallengeDnsName(challenge.Domain);
-
-            var domain = fullDomainName.Replace("." + zone.Name, string.Empty);
+            var domain = fullDomainName.Replace("." + zoneName, string.Empty);
 
             _logger.LogInformation("[Azure Dns Update][Started] Domain Name: {domainName}", challenge.Domain);
 
-            RecordSetInner? recordSet;
-            try
-            {
-                recordSet = await dnsManagementClient.RecordSets.GetAsync(resourceId["resourceGroups"], zone.Name, domain, RecordType.TXT);
-            }
-            catch
-            {
-                recordSet = null;
-            }
-
-            if (recordSet != null)
-            {
-                if (recordSet.Metadata == null || !recordSet.Metadata.TryGetValue("InstanceId", out var dnsInstanceId) || dnsInstanceId != instanceId)
-                {
-                    recordSet.Metadata = new Dictionary<string, string>
-                    {
-                        { "InstanceId", instanceId }
-                    };
-
-                    recordSet.TxtRecords.Clear();
-                }
-
-                recordSet.TTL = 3600;
-                recordSet.TxtRecords.Add(new TxtRecord(new[] { challenge.Token }));
-            }
-            else
-            {
-                recordSet = new RecordSetInner()
-                {
-                    TTL = 3600,
-                    Metadata = new Dictionary<string, string>
-                    {
-                        { "InstanceId", instanceId }
-                    },
-                    TxtRecords = new[]
-                    {
-                        new TxtRecord(new[] { challenge.Token })
-                    }
-                };
-            }
-
-            await dnsManagementClient.RecordSets.CreateOrUpdateAsync(resourceId["resourceGroups"], zone.Name, domain, RecordType.TXT, recordSet);
+            await _dnsClient.UpsertTxtRecordAsync(options, zoneName, domain, instanceId, challenge.Token, cancellationToken).ConfigureAwait(false);
 
             _logger.LogInformation("[Azure DNS Update][Ended] Domain Name: {domainName}", challenge.Domain);
 
-            await CheckDnsChallengeAsync(challenge, fullDomainName);
+            await CheckDnsChallengeAsync(challenge, fullDomainName, cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task DnsPreconditionAsync(string named, IEnumerable<string> dnsNames)
+        public async Task DnsPreconditionAsync(string named, IEnumerable<string> dnsNames, CancellationToken cancellationToken = default)
         {
+            if (dnsNames == null)
+            {
+                throw new ArgumentNullException(nameof(dnsNames));
+            }
+
             var options = _optionsMonitor.Get(named);
 
-            using var dnsClient = await CreateDnsManagementClientAsync(options);
-            var zones = await dnsClient.Zones.ListAsync();
+            var zones = await _dnsClient.ListZoneNamesAsync(options, cancellationToken).ConfigureAwait(false);
             foreach (var hostName in dnsNames)
             {
-                if (!zones.Any(x => hostName.EndsWith(x.Name)))
+                if (!zones.Any(x => hostName.EndsWith(x, StringComparison.OrdinalIgnoreCase)))
                 {
                     throw new InvalidOperationException($"Azure DNS zone \"{hostName}\" is not found");
                 }
@@ -127,37 +105,10 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             return dnsName;
         }
 
-        private async Task<DnsManagementClient> CreateDnsManagementClientAsync(AzureAuthenticationOptions options)
-        {
-            var sw = ValueStopwatch.StartNew();
-
-            _logger.LogInformation("[Azure Management Client][Started]");
-
-            var tokenProvider = new AzureServiceTokenProvider();
-            var accessToken = await tokenProvider.GetAccessTokenAsync("https://management.azure.com/", options.SubscriptionId);
-
-            var tokenCredentials = new TokenCredentials(accessToken);
-            var azureCredentials = new AzureCredentials(tokenCredentials, tokenCredentials, options.TenantId, AzureEnvironment.AzureGlobalCloud);
-            var restClient = RestClient
-                .Configure()
-                .WithEnvironment(AzureEnvironment.AzureGlobalCloud)
-                .WithLogLevel(HttpLoggingDelegatingHandler.Level.Basic)
-                .WithCredentials(azureCredentials)
-                .Build();
-
-            var dnsClient = new DnsManagementClient(restClient)
-            {
-                SubscriptionId = options.SubscriptionId,
-            };
-
-            _logger.LogInformation("[Azure Management Client][Ended] Elapsed: {elapsed}sec", sw.GetElapsedTime().TotalSeconds);
-            return dnsClient;
-        }
-
-        private async Task CheckDnsChallengeAsync(AcmeChallengeResponse challengeResult, string fullDomain)
+        private async Task CheckDnsChallengeAsync(AcmeChallengeResponse challengeResult, string fullDomain, CancellationToken cancellationToken)
         {
             var retries = 0;
-            var delay = TimeSpan.FromSeconds(10);
+            var delay = RetryDelay;
 
             var txtRecords = new List<DnsClient.Protocol.TxtRecord>();
 
@@ -165,7 +116,7 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             {
                 _logger.LogInformation("[Azure DNS][Update Check] Domain Name: {domainName}", challengeResult.Domain);
 
-                var queryResult = await _lookupClient.QueryAsync(fullDomain, QueryType.TXT);
+                var queryResult = await _lookupClient.QueryAsync(fullDomain, QueryType.TXT, cancellationToken: cancellationToken).ConfigureAwait(false);
                 var records = queryResult.Answers
                     .OfType<DnsClient.Protocol.TxtRecord>()
                     .ToArray();
@@ -183,7 +134,7 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
                     break;
                 }
 
-                await Task.Delay(delay);
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
 
                 retries++;
             }
@@ -197,17 +148,6 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             {
                 throw new LetsEncryptException($"{challengeResult.Domain} value is not correct.");
             }
-        }
-
-        private IDictionary<string, string> ParseResourceId(string resourceId)
-        {
-            var values = resourceId.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
-            return new Dictionary<string, string>
-            {
-                { "subscriptions", values[1] },
-                { "resourceGroups", values[3] },
-                { "providers", values[5] }
-            };
         }
     }
 }

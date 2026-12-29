@@ -40,7 +40,7 @@ namespace Bet.Extensions.LetsEncrypt.Account.Stores
 
             var directoryPath = Path.GetDirectoryName(fullPath);
 
-            if (!Directory.Exists(directoryPath))
+            if (!string.IsNullOrEmpty(directoryPath) && !Directory.Exists(directoryPath))
             {
                 Directory.CreateDirectory(directoryPath);
             }

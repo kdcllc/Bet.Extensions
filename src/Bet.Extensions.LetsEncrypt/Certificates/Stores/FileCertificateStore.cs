@@ -39,7 +39,7 @@ namespace Bet.Extensions.LetsEncrypt.Certificates.Stores
             var fullPath = Path.Combine(_options.RootPath, name);
             var directoryPath = Path.GetDirectoryName(fullPath);
 
-            if (!Directory.Exists(directoryPath))
+            if (!string.IsNullOrEmpty(directoryPath) && !Directory.Exists(directoryPath))
             {
                 Directory.CreateDirectory(directoryPath);
             }
