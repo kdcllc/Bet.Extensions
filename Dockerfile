@@ -10,7 +10,7 @@
 #               2. docker cp bet.nuget.build:/app/nugets ${PWD}/packages
 #------------------------------------------------------------------------------------------------------------------------
 
-FROM kdcllc/dotnet-sdk:6.0-focal as builder
+FROM mcr.microsoft.com/dotnet/sdk:10.0 as builder
 
 ARG VERSION
 WORKDIR /app

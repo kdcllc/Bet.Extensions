@@ -11,6 +11,37 @@ to the version GitVersion will produce before merging a release PR.
 
 ## [Unreleased]
 
+## [5.0.0]
+
+### Breaking changes
+
+- Target frameworks: libraries build for `netstandard2.0;net10.0` (`LetsEncrypt` was `netstandard2.1`; `Testing` was `netcoreapp3.1;net5.0;net6.0`); `Bet.Hosting.Sample` targets `net10.0`. The SDK is .NET 10 (`global.json`); nullable reference types are on in every library, so public signatures carry nullability annotations (for example `JsonExtensions.Deserialize<T>` and `Convert<T>` return `T?`)
+- Azure SDK track 1 to track 2 (`Azure.Identity`, `Azure.Storage.*`, `Azure.Security.KeyVault.*`, `Azure.ResourceManager.*`); `Microsoft.Azure.Services.AppAuthentication` / `AzureServiceTokenProvider` and `AppAuthentication` connection strings are removed in favor of `DefaultAzureCredential`
+- `Bet.Extensions.AzureStorage`: `CloudBlockBlob`/`CloudBlobContainer` become `BlobClient`/`BlobContainerClient`; `GetAllAsync` returns `BlobItem` from a flat listing; `CloudQueue`/`CloudQueueMessage` become `QueueClient`/`QueueMessage` (`Peek` returns `PeekedMessage`, `StorageQueue.SendAsync` takes `BinaryData`); `CloudTable`/`TableQuery<T>` become `TableClient` with LINQ expression or OData filters; table batch results are `Response<IReadOnlyList<Response>>`, grouped by partition key with at most 100 per transaction; table `GetAsync` returns `T?`; table generics require a class, `ITableEntity` and `new()`; `DeleteAsync` takes `ITableEntity`; `PublicAccessType` is replaced by the Azure.Storage.Blobs type
+- `Bet.Extensions.AzureVault`: `PrefixKeyVaultSecretManager` moves to the `Bet.Extensions.AzureVault` namespace and both managers derive from `KeyVaultSecretManager`; `AzureVaultOptions.TenantId` is required for client-secret credentials; with the default `tokenAuthRetry=2` startup waits 3 s then 9 s before falling back when no credential is available; `usePrefix: true` with a null hosting environment name throws; a malformed `BaseUrl` no longer throws, it falls back and adds no vault source
+- `Bet.Extensions.DataProtection`: uses `BlobClient` and `TokenCredential` instead of `CloudStorageAccount` and `KeyVaultClient`; an unparseable `ConnectionString` without `Name` throws `ArgumentException`; an empty `KeyVaultKeyId` throws `InvalidOperationException`; the SAS token trims a leading `?`
+- `Bet.Extensions.LetsEncrypt`: track-1 and `AppAuthentication` removed, authentication uses `DefaultAzureCredential` scoped by tenant; `AzureDnsChallenge.DnsAuthorizationAsync`/`DnsPreconditionAsync` take an optional `CancellationToken` (binary-breaking); `AzureAuthenticationOptions.AzureCloudInstance` maps to an ARM environment (`AzurePublic`, `AzureChina`, `AzureUSGovernment`; others throw); a missing DNS zone throws `InvalidOperationException` instead of `NullReferenceException`
+- Telemetry moves to OpenTelemetry: `AddApplicationInsights` (both overloads), `AddAzureLogAnalytics`, `ApplicationInsightsOptions` and `AzureLogAnalyticsOptions` are removed; use `AddOpenTelemetry` (the `ApplicationInsights` configuration section becomes `OpenTelemetry`); `DebugConfigurations` and `DebugConfigurationsWithSerilog` print `key=***` instead of values (see `GetMaskedDebugView`)
+- `Bet.Extensions.HealthChecks`: the `Microsoft.Azure.Storage.Blob`, `AppAuthentication` and `Microsoft.Extensions.Http.Polly` references are removed; retries use Polly v8 (`AddHealthCheckResilience`, `HealthCheckResilienceHandler`); the `netstandard2.0` handler does not retry 429, the `net10.0` build does
+- `Bet.Extensions.ML`: CsvHelper 34; `CsvConfiguration` in `FileHelper` and `EmbeddedResourceHelper` signatures becomes `Bet.Extensions.ML.Helpers.CsvReadOptions`; `BadDataFound`, `HeaderValidated` and `MissingFieldFound` are removed; an empty `Delimiter` throws; `SourceLoaderFile.Delimiter` defaults to `,` (was empty); `ModelPoolLoader` throws `InvalidOperationException` without a service provider; `InMemoryStorage` and `ModelLoader` throw `InvalidOperationException` on a null deserialization result; `AddMachineLearningModels` and `AddMachineLearningHostedService` require `IConfiguration`
+- `Bet.Extensions`: a missing embedded resource in `EmbeddedResource.GetAsString` throws `FileNotFoundException` (was `ArgumentNullException`); `ReloadToken.RegisterChangeCallback` takes `Action<object?>` and `object?`
+- `Bet.Extensions.Options`: `ConfigureOptions<TOptions>` without an `IConfiguration` registration throws `InvalidOperationException` when the options are resolved
+- `Bet.Extensions.Testing`: depends on `xunit.v3.extensibility.core`; `ITestOutputHelper` moves from `Xunit.Abstractions` to `Xunit`, so consumers update their usings and move to xUnit v3
+- `Bet.Hosting.Sample`: Azure Key Vault is no longer enabled by default; Helm `MSI_*` settings become `AZURE_*`
+
+### Added
+
+- Package validation (`EnablePackageValidation`) checks every library against the 4.0.1 baseline; reviewed breaks are recorded in each project's `CompatibilitySuppressions.xml` (`Bet.Extensions.Testing` has no baseline)
+- `GetMaskedDebugView`, `AddOpenTelemetry`, `AddHealthCheckResilience` and `HealthCheckResilienceHandler`
+- `Bet.Extensions.LetsEncrypt`: `IAppServiceCertificateBinder` (not yet called) and a four-argument `AzureDnsChallenge` constructor
+
+### Changed
+
+- CI and the Dockerfile build on the .NET 10 SDK; GitVersion `next-version` is `5.0.0`
+- Tests run on xUnit v3 and the Microsoft Testing Platform (`dotnet test` reads the runner from `global.json`); coverage uses `coverlet.MTP` through `build/coverage.sh`; VSTest runsettings no longer apply
+- Retries use Polly v8 (`Polly.Core`) on every target
+- Obsolete packages and `Microsoft.Azure.*` track-1 references are removed
+
 ## [4.1.0]
 
 ### Added

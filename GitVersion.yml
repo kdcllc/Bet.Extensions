@@ -3,7 +3,7 @@
 # bump the version by tagging, by "+semver: minor|major" in a commit message, or by raising next-version.
 workflow: GitHubFlow/v1
 mode: ContinuousDeployment
-next-version: 4.1.0
+next-version: 5.0.0
 branches:
   master:
     mode: ManualDeployment

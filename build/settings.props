@@ -14,6 +14,13 @@
     <NoWarn>$(NoWarn);CS1591;NU1605;</NoWarn>
   </PropertyGroup>
 
+  <PropertyGroup Label="Package Validation" Condition="'$(IsPackable)' != 'false'">
+    <!-- API compatibility against the last AppVeyor release; reviewed breaks live in CompatibilitySuppressions.xml.
+         Bet.Extensions.Testing was never published as 4.0.1, so it has no baseline. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion Condition="'$(MSBuildProjectName)' != 'Bet.Extensions.Testing'">4.0.1</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
   <PropertyGroup Label="CI Build" Condition="'$(CI)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
