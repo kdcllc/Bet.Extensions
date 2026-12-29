@@ -31,10 +31,13 @@ The `ClientId` and `ClientSecret` are not needed if used within Visual Studio.Ne
 ```json
 "AzureVault": {
     "BaseUrl": "https://kdcllc.vault.azure.net/",
+    "TenantId": "",
     "ClientId": "",
     "ClientSecret": ""
   }
 ```
+
+Authentication uses `Azure.Identity` (`DefaultAzureCredential`); `TenantId` is required when `ClientId` and `ClientSecret` are provided.
 
 At minimum this provider requires to have BaseUrl and will authenticated based on the Visual Studio.Net
 Credentials. For `Docker` Containers and other environments where Microsoft MSI can't be used provide `ClientId` and `ClientSecret`.

@@ -9,7 +9,7 @@
 
 ## Summary
 
-The healthcheck for Azure Storage with Microsoft Managed Identity (MSI).
+The healthcheck for Azure Storage with Azure managed identity (`Azure.Identity` `TokenCredential`).
 
 [![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/vyve0og)
 

@@ -92,10 +92,12 @@ spec:
             image: kdcllc/bet:hosting
             command: ["./Bet.Hosting.Sample"]
             env:
-              - name: MSI_ENDPOINT
-                value: http://host.docker.internal:5050/oauth2/token
-              - name: MSI_SECRET
-                value: 1c791bd8-94e7-468f-97f3-4b46a1d0aea5
+              - name: AZURE_TENANT_ID
+                value: "<tenant-id>"
+              - name: AZURE_CLIENT_ID
+                value: "<client-id>"
+              - name: AZURE_CLIENT_SECRET
+                value: "<client-secret>"
             args:
             - "--runAsCronJob=true"
           restartPolicy: OnFailure

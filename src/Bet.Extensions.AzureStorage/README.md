@@ -42,7 +42,8 @@ Azure Storage Account can be created with the following configurations settings:
  "AzureStorage": {
     "DefaultAccount": {
       "Name": "storageName",
-      "ClientId": ""
+      "ClientId": "",
+      "EndpointSuffix": "core.windows.net"
     }
   }
 ```
