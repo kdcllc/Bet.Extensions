@@ -15,7 +15,7 @@ namespace Bet.Extensions.ML
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public void PostConfigure(string name, MLContextOptions options)
+        public void PostConfigure(string? name, MLContextOptions options)
         {
             if (_logger.IsEnabled(options.LogLevel))
             {
@@ -23,7 +23,7 @@ namespace Bet.Extensions.ML
             }
         }
 
-        private void Log(object sender, LoggingEventArgs e)
+        private void Log(object? sender, LoggingEventArgs e)
         {
             _logger.LogTrace(e.Message);
         }

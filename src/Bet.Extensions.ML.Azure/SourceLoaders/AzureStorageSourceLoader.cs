@@ -8,8 +8,6 @@ using Bet.Extensions.AzureStorage.Options;
 using Bet.Extensions.ML.DataLoaders.SourceLoaders;
 using Bet.Extensions.ML.Helpers;
 
-using CsvHelper.Configuration;
-
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Bet.Extensions.ML.Azure.SourceLoaders
@@ -19,7 +17,7 @@ namespace Bet.Extensions.ML.Azure.SourceLoaders
         public override Func<SourceLoaderFile<TInput>, IServiceProvider, string, List<TInput>> ProcessFile { get; set; }
         = (options, sp, modelName) =>
         {
-            var config = new CsvConfiguration(CultureInfo.InvariantCulture)
+            var config = new CsvReadOptions(CultureInfo.InvariantCulture)
             {
                 Delimiter = options.Delimiter,
                 HasHeaderRecord = options.HasHeaderRecord

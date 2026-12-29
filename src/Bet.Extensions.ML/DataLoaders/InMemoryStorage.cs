@@ -58,7 +58,7 @@ namespace Bet.Extensions.ML.DataLoaders
 
                 using (var reader = new StreamReader(stream, Encoding.UTF8, true, 1024, leaveOpen: true))
                 {
-                    var obj = JsonConvert.DeserializeObject<TResult>(reader.ReadToEnd());
+                    var obj = JsonConvert.DeserializeObject<TResult>(reader.ReadToEnd())!;
 
                     return Task.FromResult(obj);
                 }

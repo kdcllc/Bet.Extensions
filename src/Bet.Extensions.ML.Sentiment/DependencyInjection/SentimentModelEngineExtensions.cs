@@ -70,7 +70,7 @@ namespace Microsoft.Extensions.DependencyInjection
                         var trainer = mlContext.BinaryClassification.Trainers.SdcaLogisticRegression(labelColumnName: "Label", featureColumnName: "Features");
                         var trainingPipeline = dataProcessPipeline.Append(trainer);
 
-                        return new TrainingPipelineResult(trainingPipeline, trainer.ToString());
+                        return new TrainingPipelineResult(trainingPipeline, trainer.ToString() ?? nameof(trainer));
                     };
 
                     options.EvaluateConfigurator = (mlContext, model, trainerName, dataView, _) =>

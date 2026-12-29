@@ -5,7 +5,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 
-using CsvHelper.Configuration;
 
 namespace Bet.Extensions.ML.Helpers
 {
@@ -13,7 +12,7 @@ namespace Bet.Extensions.ML.Helpers
     {
         public static List<TData> GetRecords<TData>(
             string fileLocation,
-            CsvConfiguration configuration) where TData : class
+            CsvReadOptions configuration) where TData : class
         {
             using var reader = new StreamReader(fileLocation);
             return CsvRecordMapper.Read<TData>(reader, configuration);
@@ -21,7 +20,7 @@ namespace Bet.Extensions.ML.Helpers
 
         public static List<TData> GetRecords<TData>(
            Stream stream,
-           CsvConfiguration configuration) where TData : class
+           CsvReadOptions configuration) where TData : class
         {
             using var reader = new StreamReader(stream);
             return CsvRecordMapper.Read<TData>(reader, configuration);
@@ -68,28 +67,25 @@ namespace Bet.Extensions.ML.Helpers
             assemblyType ??= typeof(FileHelper);
 
             var dataRoot = new FileInfo(assemblyType.Assembly.Location);
-            var assemblyFolderPath = dataRoot.Directory.FullName;
+            var assemblyFolderPath = dataRoot.Directory!.FullName;
 
             return Path.Combine(assemblyFolderPath, relativePath);
         }
 
-        public static CsvConfiguration GetConfiguration(
+        public static CsvReadOptions GetConfiguration(
             string delimiter = ",",
             bool hasHeaderRecord = true)
         {
-            return new CsvConfiguration(CultureInfo.InvariantCulture)
+            return new CsvReadOptions(CultureInfo.InvariantCulture)
             {
                 HasHeaderRecord = hasHeaderRecord,
                 Delimiter = delimiter,
-                BadDataFound = null,
-                HeaderValidated = null,
-                MissingFieldFound = null,
             };
         }
 
         public static List<TData> GetRecordsFromZipFile<TData>(
             byte[] zipFile,
-            CsvConfiguration configuration)
+            CsvReadOptions configuration)
         {
             var stream = new MemoryStream();
             stream.Write(zipFile, 0, zipFile.Length);
@@ -100,14 +96,11 @@ namespace Bet.Extensions.ML.Helpers
 
         public static List<TData> GetRecordsFromZipFile<TData>(
             Stream zipFile,
-            CsvConfiguration configuration)
+            CsvReadOptions configuration)
         {
             var result = new List<TData>();
 
             using var archive = new ZipArchive(zipFile);
-
-            configuration.HeaderValidated = null;
-            configuration.MissingFieldFound = null;
 
             foreach (var entry in archive.Entries)
             {
@@ -146,7 +139,7 @@ namespace Bet.Extensions.ML.Helpers
 
         private static byte[] GetStreamFromRecords<T>(
             IEnumerable<T> records,
-            CsvConfiguration configuration)
+            CsvReadOptions configuration)
         {
             using var stream = new MemoryStream();
             using var streamWrite = new StreamWriter(stream);

@@ -26,10 +26,13 @@ namespace Bet.Extensions.ML.Prediction
         {
             _options = options ?? throw new ArgumentNullException(nameof(options));
 
-            _mlContext = _options.ServiceProvider.GetRequiredService<IOptions<MLContextOptions>>().Value.MLContext
+            var serviceProvider = _options.ServiceProvider
+                ?? throw new InvalidOperationException($"{nameof(ModelPredictionEngineOptions<TInput, TPrediction>.ServiceProvider)} must be set.");
+
+            _mlContext = serviceProvider.GetRequiredService<IOptions<MLContextOptions>>().Value.MLContext
                 ?? throw new NullReferenceException("MLContext instance is missing");
 
-            _logger = _options.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(ModelPoolLoader<TInput, TPrediction>));
+            _logger = serviceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(ModelPoolLoader<TInput, TPrediction>));
 
             LoadPool();
 

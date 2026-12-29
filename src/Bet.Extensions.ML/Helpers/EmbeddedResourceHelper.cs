@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
-using CsvHelper.Configuration;
 
 namespace Bet.Extensions.ML.Helpers
 {
@@ -11,11 +10,16 @@ namespace Bet.Extensions.ML.Helpers
     {
         public static List<TData> GetRecords<TData>(
             string fileName,
-            CsvConfiguration configuration) where TData : class
+            CsvReadOptions configuration) where TData : class
         {
             var assembly = typeof(TData).GetTypeInfo().Assembly;
 
             using var resource = assembly.GetManifestResourceStream($"{assembly.GetName().Name}.{fileName}");
+            if (resource == null)
+            {
+                throw new FileNotFoundException($"Embedded resource {fileName} was not found in assembly {assembly.GetName().Name}.");
+            }
+
             using var reader = new StreamReader(resource);
             return CsvRecordMapper.Read<TData>(reader, configuration);
         }
