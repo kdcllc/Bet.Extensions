@@ -30,7 +30,7 @@ namespace Bet.Extensions.ML.Helpers
 
             var properties = typeof(TData).GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.CanWrite && p.GetIndexParameters().Length == 0)
-                .ToArray();
+                .OrderBy(p => p.MetadataToken).ToArray();
 
             var result = new List<TData>();
             var map = default(PropertyInfo?[]);
@@ -103,7 +103,7 @@ namespace Bet.Extensions.ML.Helpers
 
             var properties = typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
-                .ToArray();
+                .OrderBy(p => p.MetadataToken).ToArray();
 
             var rows = new List<string[]>();
             if (configuration.HasHeaderRecord)
@@ -171,7 +171,7 @@ namespace Bet.Extensions.ML.Helpers
 
         private static string Quote(string field, string delimiter)
         {
-            if (field.Contains(delimiter) || field.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
+            if (field.IndexOfAny(delimiter.ToCharArray()) >= 0 || field.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
             {
                 return "\"" + field.Replace("\"", "\"\"") + "\"";
             }

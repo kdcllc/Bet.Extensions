@@ -17,7 +17,7 @@ namespace Bet.Extensions.ML.DataLoaders.SourceLoaders
         /// <summary>
         /// The delimiter type.
         /// </summary>
-        public string Delimiter { get; set; } = string.Empty;
+        public string Delimiter { get; set; } = ",";
 
         /// <summary>
         /// Specify if the dataset contains header record.

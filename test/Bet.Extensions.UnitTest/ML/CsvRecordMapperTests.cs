@@ -97,6 +97,23 @@ namespace Bet.Extensions.UnitTest.ML
         }
 
         [Fact]
+        public void Write_Then_Read_RoundTrips_Fields_Containing_Delimiter_Characters()
+        {
+            var options = new CsvReadOptions(CultureInfo.InvariantCulture) { Delimiter = "||" };
+            var input = new[] { new Row { Name = "a|", Count = 1 }, new Row { Name = "|b", Count = 2 } };
+
+            using var writer = new StringWriter(CultureInfo.InvariantCulture);
+            CsvRecordMapper.Write(writer, input, options);
+            var rows = CsvRecordMapper.Read<Row>(new StringReader(writer.ToString()), options);
+
+            Assert.Equal(2, rows.Count);
+            Assert.Equal("a|", rows[0].Name);
+            Assert.Equal(1, rows[0].Count);
+            Assert.Equal("|b", rows[1].Name);
+            Assert.Equal(2, rows[1].Count);
+        }
+
+        [Fact]
         public void Write_Without_Header_Omits_Header_Row()
         {
             var options = new CsvReadOptions(CultureInfo.InvariantCulture) { HasHeaderRecord = false };

@@ -40,7 +40,8 @@ namespace Bet.Extensions.ML.DataLoaders.ModelLoaders
 
                     using (var reader = new StreamReader(ms, Encoding.UTF8, true, 1024, leaveOpen: true))
                     {
-                        var obj = JsonConvert.DeserializeObject<TResult>(reader.ReadToEnd())!;
+                        var obj = JsonConvert.DeserializeObject<TResult>(reader.ReadToEnd())
+                        ?? throw new InvalidOperationException("Deserialized result was null.");
 
                         return await Task.FromResult(obj);
                     }
