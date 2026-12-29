@@ -336,7 +336,6 @@ ASALocalRun/
 
 # MFractors (Xamarin productivity tool) working folder
 .mfractor/
-_kit/
 _memory/.index/
 _memory/raw/
 _memory/work/

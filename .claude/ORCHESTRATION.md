@@ -3,7 +3,7 @@
 A guide to how the feature and research orchestration system works for **Bet.Extensions**,
 including subagent delegation, evaluation cycles, and retry mechanisms.
 
-> **Stack note:** C#/.NET solution (Bet.Extensions.sln) of NuGet libraries extending Microsoft.Extensions.* (DI, Options, Hosting, Logging, HealthChecks) plus Azure (Key Vault, App Configuration, Storage, DataProtection), Let's Encrypt and ML.NET helpers. Libraries target netstandard2.0/2.1 (Bet.Extensions.Testing multi-targets netcoreapp3.1;net5.0;net6.0); the sample worker and unit tests target net6.0. Package versions are centralised in build/dependencies.props via PackageReference Update; shared MSBuild settings live in build/settings.props. CI is AppVeyor (appveyor.yml), which restores, builds, packs and runs the unit tests.
+> **Stack note:** C#/.NET solution (Bet.Extensions.sln) of NuGet libraries extending Microsoft.Extensions.* (DI, Options, Hosting, Logging, HealthChecks) plus Azure (Key Vault, App Configuration, Storage, DataProtection), Let's Encrypt and ML.NET helpers. Libraries target netstandard2.0/2.1 (Bet.Extensions.Testing multi-targets netcoreapp3.1;net5.0;net6.0); the sample worker and unit tests target net6.0. Package versions are centralised in build/dependencies.props via PackageReference Update; shared MSBuild settings live in build/settings.props. CI is GitHub Actions: .github/workflows/pr.yml (build, test, pack, CHANGELOG check on PRs to master), publish.yml (GitVersion-versioned NuGet publish and GitHub Release on master) and pages.yml (docs/ to GitHub Pages); GitVersion.yml defines the SimplyAgile single-branch release model.
 Build with the .NET SDK (the repo has no global.json; SDK 8+ builds the netstandard and net6.0 targets). No net6.0 runtime is installed locally, so test and run commands set `DOTNET_ROLL_FORWARD=Major`. Each library has its own `src/<Project>/README.md`; the root README.md is the package overview and ground truth.
 
 
@@ -1088,7 +1088,7 @@ Scoped-rule delivery to subagents varies by harness; in a Claude Code field obse
 | `src/<Project>/README.md` | Per-package usage docs | Any task whose `writes` touch `src/<Project>/**` |
 | `build/dependencies.props` | Central package versions (PackageReference Update) | Any task that adds or upgrades a NuGet dependency |
 | `build/settings.props` | Shared MSBuild settings (LangVersion, Nullable, packaging) | Any task that changes build or packaging behaviour |
-| `appveyor.yml` | CI build/test/pack pipeline | Any task that changes the build, test or packaging commands |
+| `.github/workflows/*.yml`, `GitVersion.yml` | CI build/test/pack/publish pipeline and versioning | Any task that changes the build, test or packaging commands |
 | `.claude/skills/dotnet-best-practices/SKILL.md` | .NET/C# coding conventions | Any implement task touching `src/**` |
 | `.claude/skills/csharp-xunit/SKILL.md` | xUnit testing conventions | Any test task touching `test/**` |
 | `.claude/skills/dotnet-upgrade/SKILL.md` | Framework upgrade procedure | Any task changing TargetFramework(s) or major package versions |

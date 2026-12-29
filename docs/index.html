@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bet.Extensions - .NET libraries for hosting, options, Azure and ML.NET</title>
+<meta name="description" content="Bet.Extensions: NuGet libraries that extend Microsoft.Extensions with options validation, hosting, logging, health checks, Azure Key Vault, App Configuration, Storage, DataProtection, Let's Encrypt and ML.NET helpers.">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="Bet.Extensions logo"><span>Bet.Extensions</span></a>
+    <nav aria-label="Sections">
+      <ul>
+        <li><a href="#about">About</a></li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#packages">Packages</a></li>
+        <li><a href="#quick-start">Quick start</a></li>
+        <li><a href="#releases">Releases</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <h1>Bet.Extensions</h1>
+      <p class="lead">Reusable .NET libraries that extend <code>Microsoft.Extensions</code> for microservices on Docker and Kubernetes: options validation, hosting, logging, health checks, Azure services and ML.NET.</p>
+      <div class="btns">
+        <a class="btn primary" href="#install">Get started</a>
+        <a class="btn" href="https://github.com/kdcllc/Bet.Extensions">GitHub</a>
+        <a class="btn" href="https://www.nuget.org/packages?q=Bet.Extensions">NuGet</a>
+      </div>
+    </div>
+  </div>
+
+  <section id="about">
+    <div class="wrap">
+      <h2>What it does</h2>
+      <div class="grid">
+        <article class="card"><h3>Core extensions</h3><p>Options binding with validation, generic host helpers, shared logging, and Kubernetes-friendly health checks, including TCP health checks for worker services.</p></article>
+        <article class="card"><h3>Azure</h3><p>Azure Key Vault and App Configuration providers, Blob, Queue and Table storage with managed identity or SAS access, and DataProtection keys stored in Azure Blob Storage.</p></article>
+        <article class="card"><h3>ML.NET</h3><p>Model building and loading around ML.NET, ready-made sentiment and spam prediction engines, model reload from Azure Blob Storage, and health checks for models.</p></article>
+        <article class="card"><h3>Let's Encrypt and testing</h3><p>Let's Encrypt certificate issuance and storage, and test helpers for hosting and logging in unit tests.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <pre><code>dotnet add package Bet.Extensions.Options
+dotnet add package Bet.Extensions.Hosting
+dotnet add package Bet.Extensions.AzureVault</code></pre>
+      <p>Every library ships as its own NuGet package; add only the ones you use.</p>
+    </div>
+  </section>
+
+  <section id="packages">
+    <div class="wrap">
+      <h2>Packages</h2>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Area</th><th>Packages</th></tr></thead>
+        <tbody>
+          <tr><td>Core</td><td><code>Bet.Extensions</code>, <code>Bet.Extensions.Options</code>, <code>Bet.Extensions.Logging</code>, <code>Bet.Extensions.Hosting</code></td></tr>
+          <tr><td>Health checks</td><td><code>Bet.Extensions.HealthChecks</code>, <code>Bet.Extensions.HealthChecks.AzureStorage</code>, <code>Bet.Extensions.HealthChecks.ML</code></td></tr>
+          <tr><td>Azure</td><td><code>Bet.Extensions.AzureVault</code>, <code>Bet.Extensions.AzureAppConfiguration</code>, <code>Bet.Extensions.AzureStorage</code>, <code>Bet.Extensions.DataProtection</code></td></tr>
+          <tr><td>ML.NET</td><td><code>Bet.Extensions.ML</code>, <code>Bet.Extensions.ML.Sentiment</code>, <code>Bet.Extensions.ML.Spam</code>, <code>Bet.Extensions.ML.Azure</code></td></tr>
+          <tr><td>Certificates</td><td><code>Bet.Extensions.LetsEncrypt</code></td></tr>
+          <tr><td>Testing</td><td><code>Bet.Extensions.Testing</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="quick-start">
+    <div class="wrap">
+      <h2>Quick start</h2>
+      <p>Bind a configuration section to options and validate it with data annotations:</p>
+      <pre><code>using Microsoft.Extensions.DependencyInjection;
+
+// binds the "AppSettings" section (the type name by default)
+services.ConfigureWithDataAnnotationsValidation&lt;AppSettings&gt;(configuration);</code></pre>
+      <p>Each package folder has its own README with full examples.</p>
+    </div>
+  </section>
+
+  <section id="releases">
+    <div class="wrap">
+      <h2>Releases</h2>
+      <p class="note">Bet.Extensions follows a SimplyAgile release model: work happens on short-lived branches merged into <code>master</code> by pull request. GitVersion computes the version, and every merge that changes shipped code publishes stable packages to NuGet and creates a GitHub Release with notes from the CHANGELOG. Preview packages (prerelease versions) are published on demand from feature and fix branches.</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <div>Bet.Extensions is open source under the MIT license.</div>
+    <ul>
+      <li><a href="https://github.com/kdcllc/Bet.Extensions#readme">README</a></li>
+      <li><a href="https://github.com/kdcllc/Bet.Extensions/blob/master/CHANGELOG.md">CHANGELOG</a></li>
+      <li><a href="https://github.com/kdcllc/Bet.Extensions/releases">Releases</a></li>
+      <li><a href="https://github.com/kdcllc/Bet.Extensions/blob/master/LICENSE">License</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

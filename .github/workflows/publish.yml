@@ -1,0 +1,141 @@
+name: "Publish CI/CD"
+
+# Stable: every push (PR merge) to master that changes shipped code, or a manual run on master.
+# Preview: a manual run (Run workflow) on a feat/*, feature/* or fix/* branch; GitVersion gives a
+# prerelease version such as 4.2.0-my-branch.3, published to NuGet and as a GitHub prerelease.
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - master
+    # Publish only when the shipped packages can change; docs/CI/_memory-only pushes don't release.
+    # Use workflow_dispatch to publish manually otherwise.
+    paths:
+      - 'src/**'
+      - 'build/**'
+      - 'Directory.Build.props'
+      - 'Directory.Build.targets'
+      - 'GitVersion.yml'
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  configuration: Release
+  solution: Bet.Extensions.sln
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # required for NuGet trusted publishing (OIDC)
+    outputs:
+      Version: ${{ steps.gitversion.outputs.semVer }}
+      CommitsSinceVersionSource: ${{ steps.gitversion.outputs.commitsSinceVersionSource }}
+
+    steps:
+      - name: Check branch
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$REF_NAME" in
+            master|main) echo "Stable release from $REF_NAME" ;;
+            feat/*|feat-*|feature/*|feature-*|features/*|fix/*|fix-*|fixes/*) echo "Preview release from $REF_NAME" ;;
+            *) echo "::error::Publish runs only on master or feat/, feature/, fix/ branches (got $REF_NAME)"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # GitVersion needs all history and tags
+
+      # net6.0 runtime for the tests; .NET 8 for the newest SDK and GitVersion.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      # https://github.com/GitTools/actions/blob/main/docs/examples/github/gitversion/setup.md
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v3.2.1
+        with:
+          versionSpec: '6.4.x'
+
+      - name: Use GitVersion
+        id: gitversion
+        uses: gittools/actions/gitversion/execute@v3.2.1
+
+      - name: Check version channel
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          VERSION: ${{ steps.gitversion.outputs.semVer }}
+        run: |
+          case "$REF_NAME" in
+            master|main) [[ "$VERSION" != *-* ]] || { echo "::error::master must produce a stable version, got $VERSION"; exit 1; } ;;
+            *) [[ "$VERSION" == *-* ]] || { echo "::error::a preview branch must produce a prerelease version, got $VERSION"; exit 1; } ;;
+          esac
+
+      - name: Display GitVersion outputs
+        run: |
+          echo "SemVer: ${{ steps.gitversion.outputs.semVer }}"
+          echo "ShortSha: ${{ steps.gitversion.outputs.shortSha }}"
+          echo "VersionSourceSha: ${{ steps.gitversion.outputs.versionSourceSha }}"
+          echo "CommitsSinceVersionSource: ${{ steps.gitversion.outputs.commitsSinceVersionSource }}"
+
+      - name: Clear NuGet caches
+        run: dotnet nuget locals --clear all
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.solution }} -v quiet
+
+      - name: Build
+        run: dotnet build ${{ env.solution }} --no-restore --configuration ${{ env.configuration }} -p:Version=${{ steps.gitversion.outputs.semVer }}
+
+      - name: Test
+        run: dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --no-build --configuration ${{ env.configuration }} --verbosity normal
+
+      - name: Pack
+        run: dotnet pack ${{ env.solution }} --no-build --configuration ${{ env.configuration }} -p:Version=${{ steps.gitversion.outputs.semVer }} -o packages
+
+      - name: Upload packages artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages/*.nupkg
+
+      # https://learn.microsoft.com/nuget/nuget-org/trusted-publishing
+      - name: NuGet login (OIDC -> temp API key)
+        uses: NuGet/login@v1
+        id: nuget_login
+        with:
+          user: ${{ vars.NUGET_USER }} # repository variable (nuget.org profile name), not a secret
+
+      - name: Publish NuGet packages
+        run: dotnet nuget push packages/*.nupkg --api-key ${{ steps.nuget_login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate -n
+
+  tag:
+    runs-on: ubuntu-latest
+    if: needs.build.outputs.CommitsSinceVersionSource > 0 # release only when there are commits since the last version tag
+    concurrency:
+      group: release-${{ needs.build.outputs.Version }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    needs: [build]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+
+      # Creates tag <Version> on the built commit (marked prerelease for preview versions),
+      # so the next build moves past it.
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/create-release.sh "${{ needs.build.outputs.Version }}" packages "${{ github.sha }}"

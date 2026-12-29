@@ -1,0 +1,18 @@
+# SimplyAgile release model: one long-lived branch (master), short-lived feature/fix branches, PRs into master.
+# Every merge to master that changes shipped code publishes a stable NuGet release (ManualDeployment, no label);
+# bump the version by tagging, by "+semver: minor|major" in a commit message, or by raising next-version.
+workflow: GitHubFlow/v1
+mode: ContinuousDeployment
+next-version: 4.1.0
+branches:
+  master:
+    mode: ManualDeployment
+    label: ''
+    regex: ^master$|^main$
+  feature:
+    mode: ContinuousDelivery
+    label: '{BranchName}'
+    regex: ^(feat|features?|fix(es)?)[/-](?<BranchName>.+)
+ignore:
+  sha: []
+merge-message-formats: {}
