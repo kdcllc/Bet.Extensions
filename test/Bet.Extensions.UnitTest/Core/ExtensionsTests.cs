@@ -155,7 +155,8 @@ namespace Bet.Extensions.UnitTest.Core
 
             var person = JsonExtensions.Deserialize<Person>(bytes);
 
-            Assert.Equal("bet", person.Name);
+            Assert.NotNull(person);
+            Assert.Equal("bet", person!.Name);
             Assert.Equal(7, person.Age);
         }
 
