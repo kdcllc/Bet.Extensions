@@ -84,7 +84,7 @@
     <PackageVersion Include="Serilog.Sinks.ApplicationInsights" Version="3.1.0" />
     <PackageVersion Include="Serilog.Sinks.AzureAnalytics" Version="4.7.0" />
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
   </ItemGroup>
 
   <ItemGroup Label="Serilog">
