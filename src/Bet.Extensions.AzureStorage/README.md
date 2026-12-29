@@ -119,7 +119,7 @@ By default the following roles are not assigned:
             .AddAzureStorageForStaticFiles<UploadsProviderOptions>();
 ```
 
-`AddAzureStorageForStaticFiles<TOptions>` only binds the `StorageFileProviderOptions` (container, request path); the file provider and middleware wiring is not part of this package.
+`AddAzureStorageForStaticFiles<TOptions>` only binds the `StorageFileProviderOptions` (container, request path); create a `StorageFileProvider` (from a `BlobContainerClient` or `StorageAccountOptions` + container name) and pass it to `UseStaticFiles` yourself; the package does not register it.
 
 ## Resources
 

@@ -30,17 +30,9 @@ If you like or are using this project to learn or start your solution, please gi
 4. [`Bet.Extensions.HealthChecks.ML`](./src/Bet.Extensions.HealthChecks.ML/) provides with HealthChecks ML.NET Models.
 5. [`Bet.Extensions.ML.Azure`](./src/Bet.Extensions.ML.Azure/) provides with extensions methods for Azure Blob Storage Model monitoring and reload.
 
-## `DotNetCore` CLI global tools
+## Local development with Azure
 
-1. [AppAuthentication](https://github.com/kdcllc/AppAuthentication) - enables Microsoft Managed Identity (MSI) testing `Azure Key Vault` or `Azure Blob Storage` access from Docker Container in Local development based on token authentication.
-
-```bash
-    # adds local tool manifest file
-    dotnet new tool-manifest
-
-    # install appauthentication local version
-    dotnet tool install appauthentication
-```
+The libraries authenticate through [Azure.Identity](https://learn.microsoft.com/dotnet/api/overview/azure/identity-readme) (`DefaultAzureCredential`). Locally, sign in with `az login`; inside containers, pass `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` (or mount the `az login` session). In Azure, use a managed identity.
 
 ## Generic functionally that extends `Microsoft.Extensions` namespace
 
