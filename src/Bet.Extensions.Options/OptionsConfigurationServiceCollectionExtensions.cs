@@ -116,9 +116,9 @@ namespace Microsoft.Extensions.DependencyInjection
             services.AddSingleton<IOptionsChangeTokenSource<TOptions>>((sp) =>
             {
                 var config = sp.GetRequiredService<IConfiguration>();
-                var section = config.GetSection(sectionName ?? nameof(TOptions));
+                var section = config.GetSection(sectionName ?? typeof(TOptions).Name);
 
-                return new ConfigurationChangeTokenSource<TOptions>(sectionName, section);
+                return new ConfigurationChangeTokenSource<TOptions>(Options.Options.DefaultName, section);
             });
 
             services.AddSingleton(resolver => resolver.GetRequiredService<IOptions<TOptions>>().Value);
@@ -126,9 +126,9 @@ namespace Microsoft.Extensions.DependencyInjection
             return services.AddSingleton<IConfigureOptions<TOptions>>((sp) =>
             {
                 var config = sp.GetRequiredService<IConfiguration>();
-                var section = config.GetSection(sectionName ?? nameof(TOptions));
+                var section = config.GetSection(sectionName ?? typeof(TOptions).Name);
 
-                return new NamedConfigureFromConfigurationOptions<TOptions>(sectionName, config, configureBinder);
+                return new NamedConfigureFromConfigurationOptions<TOptions>(Options.Options.DefaultName, section, configureBinder);
             });
         }
 

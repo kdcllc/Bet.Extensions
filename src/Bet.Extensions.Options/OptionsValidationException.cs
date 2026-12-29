@@ -15,7 +15,7 @@ namespace Bet.Extensions.Options
     {
         private readonly IEnumerable<string> _failures;
 
-        private string _message;
+        private string? _message;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="OptionsValidationException"/> class.
@@ -32,7 +32,7 @@ namespace Bet.Extensions.Options
             OptionsType = optionsType != default ? optionsType : throw new ArgumentNullException(nameof(optionsType));
 
             _failures = new string[] { failure };
-            _message = string.Empty;
+            _message = null;
         }
 
         /// <summary>
@@ -42,7 +42,7 @@ namespace Bet.Extensions.Options
         /// <param name="optionsType"></param>
         public OptionsValidationException(IEnumerable<string> failures, (Type type, string sectionName) optionsType)
         {
-            _message = string.Empty;
+            _message = null;
             _failures = failures ?? Array.Empty<string>().ToArray();
 
             OptionsType = optionsType != default ? optionsType : throw new ArgumentNullException(nameof(optionsType));

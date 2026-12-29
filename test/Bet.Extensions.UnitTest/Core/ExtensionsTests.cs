@@ -142,7 +142,7 @@ namespace Bet.Extensions.UnitTest.Core
             public int Age { get; set; }
         }
 
-        [Fact(Skip = "BUG: IsSimpleType uses Convert.GetTypeCode(type) on a Type instance (always TypeCode.Object), so enums are not simple - src/Bet.Extensions/TypeExtensions.cs:17")]
+        [Fact(Skip = "KNOWN: IsSimpleType treats enums as non-simple; fixing breaks StorageBlob enum round-trip — follow-ups.md #6")]
         public void IsSimpleType_Enum_Is_Simple()
         {
             Assert.True(typeof(DayOfWeek).IsSimpleType());

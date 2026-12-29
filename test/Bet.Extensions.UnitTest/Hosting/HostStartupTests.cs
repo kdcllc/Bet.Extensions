@@ -115,7 +115,7 @@ namespace Bet.Extensions.UnitTest.Hosting
             Assert.Equal("Section", ex.OptionsType.sectionName);
         }
 
-        [Fact(Skip = "BUG: OptionsValidationException.Message is always empty because ctors set _message = string.Empty so the `??` lazy init never runs — src/Bet.Extensions.Options/OptionsValidationException.cs:24")]
+        [Fact]
         public void OptionsValidationFilter_Wrapped_Exception_Should_Describe_Failures()
         {
             var services = new ServiceCollection();

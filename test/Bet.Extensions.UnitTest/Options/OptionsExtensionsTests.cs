@@ -47,7 +47,7 @@ namespace Bet.Extensions.UnitTest.Options
             Assert.Equal((typeof(Settings), "Custom"), ex.OptionsType);
         }
 
-        [Fact(Skip = "BUG: OptionsValidationException.Message always empty because _message is initialised to string.Empty so '??' never runs - src/Bet.Extensions.Options/OptionsValidationException.cs:34")]
+        [Fact]
         public void Bind_ByKey_Invalid_Message_Contains_Failure()
         {
             var config = Config(("Custom:Id", "500"), ("Custom:Name", "x"));
@@ -136,7 +136,7 @@ namespace Bet.Extensions.UnitTest.Options
             Assert.Throws<OptionsValidationException>(() => good.Bind<Settings>(new Settings(), o => { }, s => false, "pred failed"));
         }
 
-        [Fact(Skip = "BUG: OptionsValidationException.Message always empty (_message initialised to string.Empty) - src/Bet.Extensions.Options/OptionsValidationException.cs:34")]
+        [Fact]
         public void OptionsValidationException_Single_Failure_Formats_Message()
         {
             var ex = new OptionsValidationException("boom", (typeof(Settings), "Sec"));
@@ -153,7 +153,7 @@ namespace Bet.Extensions.UnitTest.Options
             Assert.Equal((typeof(Settings), "Sec"), ex.OptionsType);
         }
 
-        [Fact(Skip = "BUG: OptionsValidationException.Message always empty (_message initialised to string.Empty) - src/Bet.Extensions.Options/OptionsValidationException.cs:34")]
+        [Fact]
         public void OptionsValidationException_Multiple_Failures_Joined()
         {
             var ex = new OptionsValidationException(new[] { "a", "b" }, (typeof(Settings), "Sec"));
@@ -361,7 +361,7 @@ namespace Bet.Extensions.UnitTest.Options
             Assert.Throws<ArgumentNullException>(() => ((IServiceCollection)null).Configure<Settings, Settings>("x", "n", _ => { }));
         }
 
-        [Fact(Skip = "BUG: Configure<TOptions> passes root config (not the named section) to NamedConfigureFromConfigurationOptions, so values are not bound - src/Bet.Extensions.Options/OptionsConfigurationServiceCollectionExtensions.cs:98")]
+        [Fact]
         public void Configure_Generic_Binds_Named_Section()
         {
             var config = Config(("Sec:Id", "6"), ("Sec:Name", "n"));
