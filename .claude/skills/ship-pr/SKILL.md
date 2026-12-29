@@ -148,7 +148,7 @@ schema/contract changes, anything risky.>
 
 ## Testing
 - <How it was verified. Cycle-end gate is rung 3 of the test-ladder:
-  DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj.>
+  dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj.>
 
 ## Backlog (not fixed here)
 - B<n> (<source>): <finding>

@@ -23,7 +23,7 @@ guessing.
 - **Rules before placement.** Before creating or moving a file, read every path-scoped rule file in "Files to Read" whose globs match it; if no listed rule covers an area where you create files, say so in your report.
 - **Reuse shared infrastructure.** Bet.Extensions has shared core in `Bet.Extensions` (DI factory registration, embedded resources, stream/string/JSON helpers, ValueStopwatch), `Bet.Extensions.Options` (options binding and validation), `Bet.Extensions.Logging` (logging setup) and `Bet.Extensions.Testing` (test logging helpers) — build on them.
 - **Verify as you go.** Climb rungs 1–2 of the `test-ladder` skill: new tests
-  first, then impacted tests (`DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"`-style runs). Never run
+  first, then impacted tests (`dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"`-style runs). Never run
   rung 3 (the full suites) — that runs once at cycle
   end, after the final audit. For a noisy Bash or PowerShell command whose raw
   output you do not need, spawn `terminal` with the exact command and the result

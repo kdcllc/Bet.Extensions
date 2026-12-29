@@ -3,8 +3,8 @@
 A guide to how the feature and research orchestration system works for **Bet.Extensions**,
 including subagent delegation, evaluation cycles, and retry mechanisms.
 
-> **Stack note:** C#/.NET solution (Bet.Extensions.sln) of NuGet libraries extending Microsoft.Extensions.* (DI, Options, Hosting, Logging, HealthChecks) plus Azure (Key Vault, App Configuration, Storage, DataProtection), Let's Encrypt and ML.NET helpers. Libraries target netstandard2.0/2.1 (Bet.Extensions.Testing multi-targets netcoreapp3.1;net5.0;net6.0); the sample worker and unit tests target net6.0. Package versions are centralised in build/dependencies.props via PackageReference Update; shared MSBuild settings live in build/settings.props. CI is GitHub Actions: .github/workflows/pr.yml (build, test, pack, CHANGELOG check on PRs to master), publish.yml (GitVersion-versioned NuGet publish and GitHub Release on master) and pages.yml (docs/ to GitHub Pages); GitVersion.yml defines the SimplyAgile single-branch release model.
-Build with the .NET SDK (the repo has no global.json; SDK 8+ builds the netstandard and net6.0 targets). No net6.0 runtime is installed locally, so test and run commands set `DOTNET_ROLL_FORWARD=Major`. Each library has its own `src/<Project>/README.md`; the root README.md is the package overview and ground truth.
+> **Stack note:** C#/.NET solution (Bet.Extensions.sln) of NuGet libraries extending Microsoft.Extensions.* (DI, Options, Hosting, Logging, HealthChecks) plus Azure (Key Vault, App Configuration, Storage, DataProtection), Let's Encrypt and ML.NET helpers. Libraries target netstandard2.0;net10.0; the sample worker and unit tests target net10.0 (.NET 10 LTS). Package versions are centralised in Directory.Packages.props via PackageVersion (CPM); shared MSBuild settings live in build/settings.props. CI is GitHub Actions: .github/workflows/pr.yml (build, test, pack, CHANGELOG check on PRs to master), publish.yml (GitVersion-versioned NuGet publish and GitHub Release on master) and pages.yml (docs/ to GitHub Pages); GitVersion.yml defines the SimplyAgile single-branch release model.
+Build with the .NET 10 SDK pinned by global.json (rollForward latestFeature); global.json also selects Microsoft Testing Platform for `dotnet test`. Package versions are centralized in Directory.Packages.props (CPM, transitive pinning). Each library has its own `src/<Project>/README.md`; the root README.md is the package overview and ground truth.
 
 
 ---
@@ -498,7 +498,7 @@ SEQUENTIAL: Bet.Extensions (core) → Bet.Extensions.Options → Logging / Hosti
                 ▼
             Align Docs (Phase 6) ──► Pull Request (Phase 7)
 ```
-Lower layers never reference higher ones: a change to `Bet.Extensions` or `Bet.Extensions.Options` ripples to every package above it. Azure/ML/HealthChecks packages are siblings and may run as parallel tasks when their `writes` are disjoint. Shared package versions (build/dependencies.props) are a cross-cutting layer — one task owns any edit to it.
+Lower layers never reference higher ones: a change to `Bet.Extensions` or `Bet.Extensions.Options` ripples to every package above it. Azure/ML/HealthChecks packages are siblings and may run as parallel tasks when their `writes` are disjoint. Shared package versions (Directory.Packages.props) are a cross-cutting layer — one task owns any edit to it.
 
 Per-task and TDD verification follows the `test-ladder` skill: rung 1 (new
 tests) → rung 2 (impacted tests) mid-cycle; rung 3 (every stack's full suite) runs
@@ -572,7 +572,7 @@ browser tool exists, the collector records `visual QA not run (no browser tool)`
 **all user-facing surfaces**:
 
 - Public NuGet library APIs (DI/Options/Hosting/Configuration extension methods in `src/*`): targeted xUnit run output showing the registered services resolve and behave as documented.
-- `Bet.Hosting.Sample` worker: `DOTNET_ROLL_FORWARD=Major dotnet run --project src/Bet.Hosting.Sample` start-up log and clean shutdown, with Azure endpoints unconfigured or mocked.
+- `Bet.Hosting.Sample` worker: `dotnet run --project src/Bet.Hosting.Sample` start-up log and clean shutdown, with Azure endpoints unconfigured or mocked.
 
 ```mermaid
 flowchart TD
@@ -1086,7 +1086,7 @@ Scoped-rule delivery to subagents varies by harness; in a Claude Code field obse
 |------|---------|-----------------|
 | `README.md` | Ground truth: package list and overview | Any task that adds, renames or describes a package |
 | `src/<Project>/README.md` | Per-package usage docs | Any task whose `writes` touch `src/<Project>/**` |
-| `build/dependencies.props` | Central package versions (PackageReference Update) | Any task that adds or upgrades a NuGet dependency |
+| `Directory.Packages.props` | Central package versions (PackageVersion, CPM) | Any task that adds or upgrades a NuGet dependency |
 | `build/settings.props` | Shared MSBuild settings (LangVersion, Nullable, packaging) | Any task that changes build or packaging behaviour |
 | `.github/workflows/*.yml`, `GitVersion.yml` | CI build/test/pack/publish pipeline and versioning | Any task that changes the build, test or packaging commands |
 | `.claude/skills/dotnet-best-practices/SKILL.md` | .NET/C# coding conventions | Any implement task touching `src/**` |
@@ -1100,7 +1100,7 @@ Scoped-rule delivery to subagents varies by harness; in a Claude Code field obse
 
 | Step | Command |
 |------|---------|
-| Tests (rung 3 — full suites, cycle end only) | DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj |
+| Tests (rung 3 — full suites, cycle end only) | dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj |
 | Type check | dotnet build Bet.Extensions.sln --no-restore |
 
 Don't invent commands for tools that aren't configured. Tests must mock all external
@@ -1133,8 +1133,8 @@ dotnet restore Bet.Extensions.sln
 
 **Tests** (staged ladder — see `test-ladder`):
 ```bash
-DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"     # rungs 1–2, during Phase 4 / TDD loops
-DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj         # rung 3 — cycle end only
+dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"     # rungs 1–2, during Phase 4 / TDD loops
+dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj         # rung 3 — cycle end only
 ```
 
 **Orchestration log** (orchestrator runs these inline; Windows outside Git Bash: `_kit\log-spawn.cmd` — Git for Windows required):
@@ -1177,13 +1177,13 @@ evaluator subagents — they are not invoked directly.
 
 | Subagent | Default Stance | Key Behavior | Auto-Fail Triggers |
 |----------|----------------|--------------|-------------------|
-| `evaluator` | Score starts at 2/5 | Actively looks for code problems | PackageReference with an inline Version instead of a build/dependencies.props Update entry; raising a library's TargetFramework above netstandard2.0/2.1 without the goal asking for it |
+| `evaluator` | Score starts at 2/5 | Actively looks for code problems | PackageReference with an inline Version instead of a Directory.Packages.props PackageVersion entry; changing a library's TargetFrameworks (netstandard2.0;net10.0) without the goal asking for it |
 | `qa-evaluator` | Score starts at 2/5 | User-perspective behavioral QA | Bet.Hosting.Sample fails to start or throws an unhandled exception on start-up or shutdown |
 | `evidence-collector` | Evidence only | Runs surfaces, writes index under goal qa/ | n/a |
 | `implementer` | Must complete ALL | Checklist-driven execution | Skipping requirements, guarding tests without a regression proof |
 | `test-writer` | 100% coverage required | Outcome-verifying tests | Functions without tests, live external-service calls, guarding tests without a regression proof |
 
-Re-implemented core helpers, inline package versions instead of build/dependencies.props, raised target frameworks, secrets in code or fixtures, live Azure/network calls from tests, weak tests / sample host crash, unresolvable registrations, NullReferenceException on bad config, secrets in logs, success-without-effect
+Re-implemented core helpers, inline package versions instead of Directory.Packages.props, raised target frameworks, secrets in code or fixtures, live Azure/network calls from tests, weak tests / sample host crash, unresolvable registrations, NullReferenceException on bad config, secrets in logs, success-without-effect
 
 ### Workflow State Tracking
 
