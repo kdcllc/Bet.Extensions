@@ -56,6 +56,33 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.Equal(8, rows[1].Count);
         }
 
+        public class BaseRow
+        {
+            public string? First { get; set; }
+
+            public int Second { get; set; }
+        }
+
+        public class DerivedRow : BaseRow
+        {
+            public string? Third { get; set; }
+
+            public int Fourth { get; set; }
+        }
+
+        [Fact]
+        public void Read_Without_Header_Maps_Base_Type_Properties_Before_Derived_In_Declaration_Order()
+        {
+            var options = new CsvReadOptions(CultureInfo.InvariantCulture) { HasHeaderRecord = false };
+            var rows = CsvRecordMapper.Read<DerivedRow>(new StringReader("a,1,c,4\n"), options);
+
+            var row = Assert.Single(rows);
+            Assert.Equal("a", row.First);
+            Assert.Equal(1, row.Second);
+            Assert.Equal("c", row.Third);
+            Assert.Equal(4, row.Fourth);
+        }
+
         [Fact]
         public void Read_Supports_Multi_Character_Delimiter_With_Quotes()
         {
