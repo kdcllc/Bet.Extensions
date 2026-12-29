@@ -39,27 +39,16 @@ For complete examples please refer to sample projects:
 To include Machine Learning prediction the following can be added:
 
 ```csharp
-
-    services.AddModelPredictionEngine<SpamInput, SpamPrediction>(mlOptions =>
-    {
-        mlOptions.MLContext = () =>
-        {
-            var mlContext = new MLContext();
-            mlContext.ComponentCatalog.RegisterAssembly(typeof(LabelTransfomer).Assembly);
-            mlContext.Transforms.CustomMapping<LabelInput, LabelOutput>(LabelTransfomer.Transform, nameof(LabelTransfomer.Transform));
-
-            return mlContext;
-        };
-
-        mlOptions.CreateModel = (mlContext) =>
-        {
-            using (var fileStream = File.OpenRead("MLContent/SpamModel.zip"))
+    services.AddModelPredictionEngine<SpamInput, SpamPrediction>("SpamModel")
+            .From<SpamInput, SpamPrediction, FileModelLoader>(options =>
             {
-                return mlContext.Model.Load(fileStream);
-            }
-        };
-    },"SpamModel");
+                options.ModelFileName = "MLContent/SpamModel.zip";
+            });
 ```
+
+`AddModelPredictionEngine` returns an `IModelPredictionEngineBuilder<TInput, TPrediction>`; `From<TInput, TPrediction, TLoader>` selects the `ModelLoader` (`FileModelLoader`, `InMemoryModelLoader`, or `AzureStorageModelLoader` from `Bet.Extensions.ML.Azure`) and configures `ModelLoderFileOptions`. The `MLContext` is a plain `MLContext` created by the library.
+
+CSV helpers (`FileHelper`, `EmbeddedResourceHelper`) take `Bet.Extensions.ML.Helpers.CsvReadOptions` (`CultureInfo`, `Delimiter`, `HasHeaderRecord`) instead of the CsvHelper `CsvConfiguration`.
 
 Then in the API Controller:
 

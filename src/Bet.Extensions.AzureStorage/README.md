@@ -91,7 +91,7 @@ By default the following roles are not assigned:
   }
 ```
 
-2. Create `UploadsStorageBlobsOptions` class
+2. Create `UploadsProviderOptions` class
 
 ```csharp
     public class UploadsProviderOptions : StorageFileProviderOptions
@@ -116,15 +116,10 @@ By default the following roles are not assigned:
 
 ```csharp
     services.AddAzureStorageAccount()
-            .AddAzureBlobContainer<UploadsBlobOptions>()
-            .AddAzureStorageForStaticFiles<UploadsBlobStaticFilesOptions>();
+            .AddAzureStorageForStaticFiles<UploadsProviderOptions>();
 ```
 
-5. Enable middleware
-
-```charp
-   app.UseAzureStorageForStaticFiles<UploadsProviderOptions>();
-```
+`AddAzureStorageForStaticFiles<TOptions>` only binds the `StorageFileProviderOptions` (container, request path); the file provider and middleware wiring is not part of this package.
 
 ## Resources
 

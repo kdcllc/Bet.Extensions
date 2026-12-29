@@ -26,7 +26,7 @@ If you like or are using this project to learn or start your solution, please gi
 ## Usage
 
 This provider requires the following configurations to be present in any other configuration providers.
-The `ClientId` and `ClientSecret` are not needed if used within Visual Studio.Net or in Azure Web Application with MSI enable.
+The `ClientId` and `ClientSecret` are not needed if used within Visual Studio.Net or in Azure Web Application with a managed identity enabled.
 
 ```json
 "AzureVault": {
@@ -40,7 +40,7 @@ The `ClientId` and `ClientSecret` are not needed if used within Visual Studio.Ne
 Authentication uses `Azure.Identity` (`DefaultAzureCredential`); `TenantId` is required when `ClientId` and `ClientSecret` are provided.
 
 At minimum this provider requires to have BaseUrl and will authenticated based on the Visual Studio.Net
-Credentials. For `Docker` Containers and other environments where Microsoft MSI can't be used provide `ClientId` and `ClientSecret`.
+Credentials. For `Docker` Containers and other environments where a managed identity can't be used provide `ClientId` and `ClientSecret`. A `ClientId` without a `ClientSecret` selects a user-assigned managed identity.
 
 In order to use Azure Key Vault register it with `IServiceCollection`.
 

@@ -25,16 +25,4 @@ If you like or are using this project to learn or start your solution, please gi
 
 ## Usage
 
-For best practices Microsoft Managed Identity must be used for Endpoint to Azure App Configuration which in turn doesn't work with local development for this reason, authenticate locally with `DefaultAzureCredential` (`az login`, Visual Studio, or the `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` environment variables). In Azure Cloud the managed identity is used.
-
-The optional [`AppAuthentication`](https://github.com/kdcllc/AppAuthentication) dotnet cli tool can still be used on the local development machine:
-
-```bash
-
-    # install the tool
-    dotnet tool install --global appauthentication
-
-    # run this first before opening vs.net or vscode;
-    # this it will create proper environments for you.
-    appauthentication run -l --verbose:debug
-```
+Use a managed identity for the Azure App Configuration endpoint in Azure. For local development authenticate locally with `DefaultAzureCredential` (`az login`, Visual Studio, or the `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` environment variables). In Azure Cloud the managed identity is used.
