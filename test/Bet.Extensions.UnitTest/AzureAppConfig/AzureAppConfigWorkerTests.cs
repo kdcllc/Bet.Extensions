@@ -89,7 +89,14 @@ namespace Bet.Extensions.UnitTest.AzureAppConfig
                 Monitor(TimeSpan.FromMilliseconds(20)), config, NullLogger<AzureAppConfigurationWorker>.Instance);
 
             await worker.StartAsync(CancellationToken.None);
-            await Task.Delay(300);
+
+            // Poll instead of a fixed delay: CI runners can be slow to schedule the timer loop.
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (Volatile.Read(ref refresher.Refreshes) < 2 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
             await worker.StopAsync(CancellationToken.None);
 
             Assert.True(refresher.Refreshes >= 2, $"refreshes: {refresher.Refreshes}");
