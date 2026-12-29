@@ -457,13 +457,6 @@
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
-    <DiagnosticId>CP0003</DiagnosticId>
-    <Target>Bet.Extensions.AzureStorage, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null</Target>
-    <Left>lib/netstandard2.0/Bet.Extensions.AzureStorage.dll</Left>
-    <Right>lib/netstandard2.0/Bet.Extensions.AzureStorage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
     <DiagnosticId>CP0006</DiagnosticId>
     <Target>M:Bet.Extensions.AzureStorage.IStorageBlob`1.GetAllAsync(System.String,System.String,System.Threading.CancellationToken)</Target>
     <Left>lib/netstandard2.0/Bet.Extensions.AzureStorage.dll</Left>

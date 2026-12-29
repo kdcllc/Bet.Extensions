@@ -16,13 +16,6 @@
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
-    <DiagnosticId>CP0003</DiagnosticId>
-    <Target>Bet.Extensions.LetsEncrypt, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null</Target>
-    <Left>lib/netstandard2.1/Bet.Extensions.LetsEncrypt.dll</Left>
-    <Right>lib/netstandard2.0/Bet.Extensions.LetsEncrypt.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
     <DiagnosticId>CP0008</DiagnosticId>
     <Target>T:Bet.Extensions.LetsEncrypt.Order.KeyAlgorithm</Target>
     <Left>lib/netstandard2.1/Bet.Extensions.LetsEncrypt.dll</Left>

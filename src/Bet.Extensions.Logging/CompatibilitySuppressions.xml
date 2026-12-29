@@ -36,11 +36,4 @@
     <Right>lib/netstandard2.0/Bet.Extensions.Logging.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0003</DiagnosticId>
-    <Target>Bet.Extensions.Logging, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null</Target>
-    <Left>lib/netstandard2.0/Bet.Extensions.Logging.dll</Left>
-    <Right>lib/netstandard2.0/Bet.Extensions.Logging.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
 </Suppressions>
