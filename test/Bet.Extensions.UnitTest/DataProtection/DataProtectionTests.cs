@@ -129,6 +129,22 @@ namespace Bet.Extensions.UnitTest.DataProtection
             Assert.Throws<ArgumentException>(() => setup.PostConfigure(null, new KeyManagementOptions()));
         }
 
+        [Fact]
+        public void Ctor_Should_Throw_On_Null_Options()
+        {
+            var ex = Assert.Throws<ArgumentNullException>(
+                () => new KeyManagementOptionsSetup(null!, NullLogger<KeyManagementOptionsSetup>.Instance));
+
+            Assert.Equal("dataProtectionOptions", ex.ParamName);
+        }
+
+        [Fact]
+        public void ProtectKeysWithAzureKeyVault_Should_Throw_On_Null_Builder()
+        {
+            Assert.Throws<ArgumentNullException>(
+                () => ((Microsoft.AspNetCore.DataProtection.IDataProtectionBuilder)null!).ProtectKeysWithAzureKeyVault());
+        }
+
         private static IConfiguration Config(Dictionary<string, string> values)
             => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
