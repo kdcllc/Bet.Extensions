@@ -102,9 +102,14 @@ namespace Bet.Extensions.UnitTest.AzureVault
         [Fact]
         public void AddAzureKeyVault_When_Default_Credential_Unavailable_Falls_Back_To_Client_Secret()
         {
-            AzureVaultKeyBuilder.SecretClientFactory = (_, credential) => credential is Azure.Identity.ClientSecretCredential
-                ? new StubSecretClient(Vault200)
-                : throw new Azure.Identity.CredentialUnavailableException("no default credential");
+            var seen = new List<Type>();
+            AzureVaultKeyBuilder.SecretClientFactory = (_, credential) =>
+            {
+                seen.Add(credential.GetType());
+                return credential is Azure.Identity.ClientSecretCredential
+                    ? new StubSecretClient(Vault200)
+                    : throw new Azure.Identity.CredentialUnavailableException("no default credential");
+            };
             try
             {
                 var builder = Builder();
@@ -119,6 +124,55 @@ namespace Bet.Extensions.UnitTest.AzureVault
 
                 Assert.Equal("val-dev--Key", root["Key"]);
                 Assert.Equal("val-Shared", root["Shared"]);
+                Assert.Equal(typeof(Azure.Identity.DefaultAzureCredential), seen[0]);
+                Assert.Equal(typeof(Azure.Identity.ClientSecretCredential), seen[seen.Count - 1]);
+            }
+            finally
+            {
+                AzureVaultKeyBuilder.SecretClientFactory = null;
+            }
+        }
+
+        [Fact]
+        public void AddAzureKeyVault_With_Zero_Retries_Loads_Values()
+        {
+            AzureVaultKeyBuilder.SecretClientFactory = Factory(Vault200);
+            try
+            {
+                var root = AzureVaultKeyBuilder.AddAzureKeyVault(Builder(), "Development", tokenAuthRetry: 0);
+
+                Assert.Equal("val-dev--Key", root["Key"]);
+                Assert.Equal("val-Shared", root["Shared"]);
+            }
+            finally
+            {
+                AzureVaultKeyBuilder.SecretClientFactory = null;
+            }
+        }
+
+        [Fact]
+        public void AddAzureKeyVault_Reloads_Changed_Secret_Values_After_Reload_Interval()
+        {
+            var version = 1;
+            AzureVaultKeyBuilder.SecretClientFactory = Factory(n => $"v{Volatile.Read(ref version)}-{n}");
+            try
+            {
+                var root = AzureVaultKeyBuilder.AddAzureKeyVault(
+                    Builder(),
+                    "Development",
+                    reloadInterval: TimeSpan.FromMilliseconds(100));
+
+                Assert.Equal("v1-Shared", root["Shared"]);
+
+                Volatile.Write(ref version, 2);
+
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                while (root["Shared"] != "v2-Shared" && DateTime.UtcNow < deadline)
+                {
+                    Thread.Sleep(50);
+                }
+
+                Assert.Equal("v2-Shared", root["Shared"]);
             }
             finally
             {
@@ -130,6 +184,7 @@ namespace Bet.Extensions.UnitTest.AzureVault
         public void AddAzureKeyVault_Retries_When_Credential_Unavailable()
         {
             var attempts = 0;
+            AzureVaultKeyBuilder.RetryDelay = _ => TimeSpan.Zero;
             AzureVaultKeyBuilder.SecretClientFactory = (_, _) =>
             {
                 attempts++;
@@ -144,6 +199,7 @@ namespace Bet.Extensions.UnitTest.AzureVault
             }
             finally
             {
+                AzureVaultKeyBuilder.RetryDelay = a => TimeSpan.FromSeconds(Math.Pow(3, a + 1));
                 AzureVaultKeyBuilder.SecretClientFactory = null;
             }
         }
@@ -207,14 +263,15 @@ namespace Bet.Extensions.UnitTest.AzureVault
                 return Task.FromResult(Response.FromValue(Secret(name), null!));
             }
 
-            private static Page<SecretProperties> ListPage()
-                => Page<SecretProperties>.FromValues(Names.Select(Props).ToList(), null, null!);
+            private Page<SecretProperties> ListPage()
+                => Page<SecretProperties>.FromValues(Names.Select(n => Props(n)).ToList(), null, null!);
 
             private KeyVaultSecret Secret(string name) => SecretModelFactory.KeyVaultSecret(Props(name), _value(name));
 
-            private static SecretProperties Props(string name)
+            private SecretProperties Props(string name)
             {
-                var props = SecretModelFactory.SecretProperties(id: new Uri($"{Vault}/secrets/{name}/v1"), name: name);
+                // the provider only reloads a secret whose UpdatedOn changed.
+                var props = SecretModelFactory.SecretProperties(id: new Uri($"{Vault}/secrets/{name}/v1"), name: name, updatedOn: new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero).AddSeconds(_value("stamp").Sum(c => c)));
                 props.Enabled = true;
                 return props;
             }

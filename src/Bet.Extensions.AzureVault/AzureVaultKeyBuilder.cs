@@ -11,7 +11,6 @@ using Bet.Extensions;
 using Bet.Extensions.AzureVault;
 using Bet.Extensions.Options;
 
-
 using Polly;
 using Polly.Retry;
 
@@ -29,6 +28,11 @@ namespace Microsoft.Extensions.Configuration
         /// Test seam. When set it creates the <see cref="SecretClient"/> instead of the default factory.
         /// </summary>
         internal static Func<Uri, TokenCredential, SecretClient>? SecretClientFactory { get; set; }
+
+        /// <summary>
+        /// Test seam. Computes the delay before retry attempt n (0-based). The default is 3^(n+1) seconds.
+        /// </summary>
+        internal static Func<int, TimeSpan> RetryDelay { get; set; } = attempt => TimeSpan.FromSeconds(Math.Pow(3, attempt + 1));
 
         /// <summary>
         /// Adds Azure Key Vault with developer tooling authentication in the Development and managed identity in production.
@@ -56,7 +60,7 @@ namespace Microsoft.Extensions.Configuration
                 throw new ArgumentNullException(nameof(builder));
             }
 
-            if (hostingEnviromentName == null)
+            if (usePrefix && hostingEnviromentName == null)
             {
                 throw new ArgumentNullException(nameof(hostingEnviromentName));
             }
@@ -68,15 +72,14 @@ namespace Microsoft.Extensions.Configuration
             string? prefix = string.Empty;
             if (usePrefix)
             {
-                enviroments.TryGetValue(hostingEnviromentName, out prefix);
+                enviroments.TryGetValue(hostingEnviromentName!, out prefix);
             }
 
             if (!string.IsNullOrWhiteSpace(options?.BaseUrl))
             {
-                var baseUri = new Uri(options!.BaseUrl!);
-
                 try
                 {
+                    var baseUri = new Uri(options!.BaseUrl!);
                     var credential = CreateCredential(options, preferClientSecret: false);
                     var pipeline = CreateRetryPipeline(tokenAuthRetry);
 
@@ -97,11 +100,12 @@ namespace Microsoft.Extensions.Configuration
                 && !string.IsNullOrWhiteSpace(options.BaseUrl)
                 && !string.IsNullOrWhiteSpace(options.ClientId)
                 && !string.IsNullOrWhiteSpace(options.ClientSecret)
-                && !string.IsNullOrWhiteSpace(options.TenantId))
+                && !string.IsNullOrWhiteSpace(options.TenantId)
+                && Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var fallbackUri))
             {
                 var credential = CreateCredential(options, preferClientSecret: true);
 
-                AddSources(builder, new Uri(options.BaseUrl!), credential, prefix, enviroments, reloadInterval, useDefaultWhenNoPrefix: true);
+                AddSources(builder, fallbackUri, credential, prefix, enviroments, reloadInterval, useDefaultWhenNoPrefix: true);
             }
 
             return builder.Build();
@@ -211,14 +215,19 @@ namespace Microsoft.Extensions.Configuration
 
         private static ResiliencePipeline<IConfigurationRoot> CreateRetryPipeline(int retries)
         {
+            if (retries <= 0)
+            {
+                return ResiliencePipeline<IConfigurationRoot>.Empty;
+            }
+
             return new ResiliencePipelineBuilder<IConfigurationRoot>()
                 .AddRetry(new RetryStrategyOptions<IConfigurationRoot>
                 {
-                    MaxRetryAttempts = Math.Max(0, retries),
-                    ShouldHandle = new PredicateBuilder<IConfigurationRoot>()
-                        .Handle<CredentialUnavailableException>()
-                        .Handle<AuthenticationFailedException>(),
-                    DelayGenerator = args => new ValueTask<TimeSpan?>(TimeSpan.FromSeconds(Math.Pow(3, args.AttemptNumber + 1)))
+                    MaxRetryAttempts = retries,
+
+                    // CredentialUnavailableException derives from AuthenticationFailedException.
+                    ShouldHandle = new PredicateBuilder<IConfigurationRoot>().Handle<AuthenticationFailedException>(),
+                    DelayGenerator = args => new ValueTask<TimeSpan?>(RetryDelay(args.AttemptNumber))
                 })
                 .Build();
         }
