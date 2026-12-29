@@ -56,18 +56,19 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.Equal(8, rows[1].Count);
         }
 
-        public class BaseRow
-        {
-            public string? First { get; set; }
-
-            public int Second { get; set; }
-        }
-
+        // Derived is declared first on purpose: its MetadataTokens are lower than the base type's.
         public class DerivedRow : BaseRow
         {
             public string? Third { get; set; }
 
             public int Fourth { get; set; }
+        }
+
+        public class BaseRow
+        {
+            public string? First { get; set; }
+
+            public int Second { get; set; }
         }
 
         [Fact]
