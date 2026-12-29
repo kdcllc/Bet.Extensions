@@ -76,12 +76,42 @@ namespace Bet.Extensions.UnitTest.Logging
         }
 
         [Fact]
-        public void OpenTelemetry_ConnectionString_Creates_Working_Logger_Without_Network()
+        public void OpenTelemetry_ConnectionString_Registers_Sink_Without_Network()
         {
-            var config = Build(new() { ["OpenTelemetry:ConnectionString"] = "InstrumentationKey=" + ValidGuid + ";IngestionEndpoint=http://127.0.0.1:1/" });
+            var provider = new CapturingProvider();
+            string? seen = null;
+            var config = Build(new() { ["OpenTelemetry:ConnectionString"] = "InstrumentationKey=" + ValidGuid });
 
-            using var logger = new LoggerConfiguration().AddOpenTelemetry(config).CreateLogger();
-            logger.Information("hello {Name}", "x");
+            using var logger = new LoggerConfiguration()
+                .AddOpenTelemetry(config, "OpenTelemetry", true, cs => { seen = cs; return LoggerFactory.Create(b => b.AddProvider(provider)); }, null)
+                .CreateLogger();
+            logger.Information("hello");
+
+            Assert.Equal("InstrumentationKey=" + ValidGuid, seen);
+            Assert.Single(provider.Entries);
+        }
+
+        [Fact]
+        public void OpenTelemetry_OtlpEndpoint_Registers_Otlp_Only()
+        {
+            string? endpoint = null;
+            var factoryCalled = false;
+            var config = Build(new() { ["OpenTelemetry:OtlpEndpoint"] = "http://127.0.0.1:4317" });
+
+            new LoggerConfiguration().AddOpenTelemetry(config, "OpenTelemetry", true, _ => { factoryCalled = true; return LoggerFactory.Create(_ => { }); }, (_, e) => endpoint = e);
+
+            Assert.Equal("http://127.0.0.1:4317", endpoint);
+            Assert.False(factoryCalled);
+        }
+
+        [Fact]
+        public void OpenTelemetry_Nothing_Registered_When_Not_Configured()
+        {
+            var called = false;
+
+            new LoggerConfiguration().AddOpenTelemetry(Build(new()), "OpenTelemetry", true, _ => { called = true; return LoggerFactory.Create(_ => { }); }, (_, _) => called = true);
+
+            Assert.False(called);
         }
 
         [Fact]
@@ -148,7 +178,7 @@ namespace Bet.Extensions.UnitTest.Logging
 
         private const string ValidGuid = "8a6a3d2e-1f0b-4c1a-9a55-0c1d2e3f4a5b";
 
-        private static IConfigurationRoot Build(Dictionary<string, string> values)
+        private static IConfigurationRoot Build(Dictionary<string, string?> values)
             => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 }

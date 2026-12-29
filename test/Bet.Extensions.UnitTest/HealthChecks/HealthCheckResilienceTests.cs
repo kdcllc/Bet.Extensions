@@ -51,6 +51,19 @@ namespace Bet.Extensions.UnitTest.HealthChecks
             Assert.Equal(2, inner.Calls);
         }
 
+        [Theory]
+        [InlineData(HttpStatusCode.RequestTimeout)]
+        [InlineData((HttpStatusCode)429)]
+        public async Task Handler_Retries_On_408_And_429(HttpStatusCode code)
+        {
+            var inner = new StubHandler(_ => new HttpResponseMessage(code));
+            using var client = new HttpClient(new HealthCheckResilienceHandler(1, TimeSpan.FromMilliseconds(1)) { InnerHandler = inner });
+
+            await client.GetAsync(new Uri("http://localhost/x"));
+
+            Assert.Equal(2, inner.Calls);
+        }
+
         [Fact]
         public void Handler_Rejects_Negative_Retry()
         {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using Azure.Monitor.OpenTelemetry.Exporter;
 
@@ -28,35 +28,7 @@ namespace Serilog
             IConfiguration configuration,
             string sectionName = "OpenTelemetry",
             bool enableValidation = true)
-        {
-            if (loggerConfiguration == null)
-            {
-                throw new ArgumentNullException(nameof(loggerConfiguration));
-            }
-
-            if (configuration == null)
-            {
-                throw new ArgumentNullException(nameof(configuration));
-            }
-
-            var options = configuration.Bind<OpenTelemetryOptions>(sectionName, enableValidation);
-
-            if (!string.IsNullOrWhiteSpace(options.OtlpEndpoint))
-            {
-                loggerConfiguration.WriteTo.OpenTelemetry(o => o.Endpoint = options.OtlpEndpoint);
-            }
-
-            if (!string.IsNullOrWhiteSpace(options.ConnectionString))
-            {
-                var connectionString = options.ConnectionString;
-                var factory = LoggerFactory.Create(b => b.AddOpenTelemetry(o =>
-                    o.AddAzureMonitorLogExporter(e => e.ConnectionString = connectionString)));
-
-                loggerConfiguration.AddOpenTelemetry(factory, ownsFactory: true);
-            }
-
-            return loggerConfiguration;
-        }
+            => loggerConfiguration.AddOpenTelemetry(configuration, sectionName, enableValidation, null, null);
 
         /// <summary>
         /// Forwards Serilog events to the provided <see cref="ILoggerFactory"/>, which is expected to be OpenTelemetry-enabled.
@@ -81,6 +53,52 @@ namespace Serilog
             }
 
             return loggerConfiguration.WriteTo.Sink(new OpenTelemetryForwardingSink(factory, ownsFactory));
+        }
+
+        internal static LoggerConfiguration AddOpenTelemetry(
+            this LoggerConfiguration loggerConfiguration,
+            IConfiguration configuration,
+            string sectionName,
+            bool enableValidation,
+            Func<string, ILoggerFactory>? azureMonitorFactory,
+            Action<LoggerConfiguration, string>? otlpRegistrar)
+        {
+            if (loggerConfiguration == null)
+            {
+                throw new ArgumentNullException(nameof(loggerConfiguration));
+            }
+
+            if (configuration == null)
+            {
+                throw new ArgumentNullException(nameof(configuration));
+            }
+
+            var options = configuration.Bind<OpenTelemetryOptions>(sectionName, enableValidation);
+
+            if (!string.IsNullOrWhiteSpace(options.OtlpEndpoint))
+            {
+                if (otlpRegistrar != null)
+                {
+                    otlpRegistrar(loggerConfiguration, options.OtlpEndpoint);
+                }
+                else
+                {
+                    loggerConfiguration.WriteTo.OpenTelemetry(o => o.Endpoint = options.OtlpEndpoint);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.ConnectionString))
+            {
+                var connectionString = options.ConnectionString;
+                var factory = azureMonitorFactory != null
+                    ? azureMonitorFactory(connectionString)
+                    : LoggerFactory.Create(b => b.AddOpenTelemetry(o =>
+                        o.AddAzureMonitorLogExporter(e => e.ConnectionString = connectionString)));
+
+                loggerConfiguration.AddOpenTelemetry(factory, ownsFactory: true);
+            }
+
+            return loggerConfiguration;
         }
     }
 }
