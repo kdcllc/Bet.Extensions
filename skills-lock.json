@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "agent-kit": {
+      "commit": "09f6f6411df88a679f26fe90d3cdd73557f4dec9",
+      "computedHash": "8e1baa299e97aadd5ca7838f269d91d91f1cd640493230ceee772134fb0f438a",
+      "skillPath": "skills/agent-kit/SKILL.md",
+      "source": "kdcllc/skills",
+      "sourceType": "github"
+    },
+    "csharp-xunit": {
+      "commit": "ea868734db309b254d2aad21a2e6bc04b71f2304",
+      "computedHash": "0b2a4fec896ffd99ee11fc47417705ad23e59575c1f67aa411abf3614743611e",
+      "skillPath": "skills/csharp-xunit/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
+    "dotnet-best-practices": {
+      "commit": "ea868734db309b254d2aad21a2e6bc04b71f2304",
+      "computedHash": "2e386d6bb04d6e0c706faa8755059d961c57d9319dab2ce19c41d28198cc7be9",
+      "skillPath": "skills/dotnet-best-practices/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
+    "dotnet-upgrade": {
+      "commit": "ea868734db309b254d2aad21a2e6bc04b71f2304",
+      "computedHash": "750f8bf775744aeb5ac1a147f85b74ce8abf901216bf068724a4d30b22379021",
+      "skillPath": "skills/dotnet-upgrade/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
+    "multi-stage-dockerfile": {
+      "commit": "ea868734db309b254d2aad21a2e6bc04b71f2304",
+      "computedHash": "c74ad7dbfdc563e9a95308b7ff812882fa79872a097a2950c4f8346c815bdab6",
+      "skillPath": "skills/multi-stage-dockerfile/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
