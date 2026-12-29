@@ -10,7 +10,11 @@
 
 The collection of the IHost related functionality used with GenericHost.
 
-[![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/vyve0og)
+## Paid help
+
+Do you need help upgrading, integrating or running this library in production, such as validating configuration when a host starts? The maintainer, an engineer with more than 25 years of experience, does this work at King David Consulting LLC. [Contact King David Consulting LLC](https://kingdavidconsulting.com/contact?utm_source=nuget&utm_medium=readme&utm_campaign=bet.extensions) or read [SUPPORT.md](https://github.com/kdcllc/Bet.Extensions/blob/master/SUPPORT.md).
+
+[Buy Me a Coffee](https://www.buymeacoffee.com/vyve0og)
 
 ## Give a Star! :star:
 
@@ -27,7 +31,7 @@ If you like or are using this project to learn or start your solution, please gi
 
 ### Configuration Validations for `IHost`
 
-[Usage Bet.Extensions.Options](../../src/Bet.Extensions.Options/README.md).
+[Usage Bet.Extensions.Options](https://github.com/kdcllc/Bet.Extensions/blob/master/src/Bet.Extensions.Options/README.md).
 
 To enable validation use `UseOptionValidation` in `Program.cs`
 

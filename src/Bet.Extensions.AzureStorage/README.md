@@ -17,7 +17,11 @@ This library contains collection of Azure Storage functionality.
 
 Sample App requires [Azure storage emulator for development](https://docs.microsoft.com/en-us/azure/storage/common/storage-use-emulator)
 
-[![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/vyve0og)
+## Paid help
+
+Do you need help upgrading, integrating or running this library in production, such as moving Blob, Queue or Table code to the track-2 Azure SDK clients and Azure.Identity? The maintainer, an engineer with more than 25 years of experience, does this work at King David Consulting LLC. [Contact King David Consulting LLC](https://kingdavidconsulting.com/contact?utm_source=nuget&utm_medium=readme&utm_campaign=bet.extensions) or read [SUPPORT.md](https://github.com/kdcllc/Bet.Extensions/blob/master/SUPPORT.md).
+
+[Buy Me a Coffee](https://www.buymeacoffee.com/vyve0og)
 
 ## Give a Star! :star:
 
