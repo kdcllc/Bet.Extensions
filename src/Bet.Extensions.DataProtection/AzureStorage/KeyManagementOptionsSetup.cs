@@ -35,7 +35,7 @@ namespace Bet.Extensions.DataProtection.AzureStorage
             }
 
             var settings = _dataProtectionOptions.Value;
-            var blobClient = CreateBlobClient(settings);
+            var blobClient = CreateBlobClient(settings, settings.ClientOptions);
 
             blobClient.GetParentBlobContainerClient().CreateIfNotExists(cancellationToken: CancellationToken.None);
 
@@ -46,13 +46,18 @@ namespace Bet.Extensions.DataProtection.AzureStorage
             options.XmlRepository = provider.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository;
         }
 
-        private BlobClient CreateBlobClient(DataProtectionAzureStorageOptions options)
+        private static bool IsConnectionString(string value)
+        {
+            return value.Contains("=") && (value.Contains("AccountName=") || value.Contains("UseDevelopmentStorage") || value.Contains("BlobEndpoint="));
+        }
+
+        private BlobClient CreateBlobClient(DataProtectionAzureStorageOptions options, BlobClientOptions? clientOptions = null)
         {
             if (!string.IsNullOrEmpty(options.ConnectionString)
                 && IsConnectionString(options.ConnectionString))
             {
                 _logger.LogInformation("[Azure Storage][DataProtection] Authenticating with ConnectionString.");
-                return new BlobClient(options.ConnectionString, options.ContainerName, options.KeyBlobName);
+                return new BlobClient(options.ConnectionString, options.ContainerName, options.KeyBlobName, clientOptions);
             }
 
             if (!string.IsNullOrEmpty(options.Name))
@@ -62,19 +67,14 @@ namespace Bet.Extensions.DataProtection.AzureStorage
                 if (string.IsNullOrEmpty(options.Token))
                 {
                     _logger.LogInformation("[Azure Storage][DataProtection] Authenticating with MSI Token.");
-                    return new BlobClient(blobUri, options.Credential);
+                    return new BlobClient(blobUri, options.Credential, clientOptions);
                 }
 
                 _logger.LogInformation("[Azure Storage][DataProtection] Authenticating with SAS Token.");
-                return new BlobClient(blobUri, new AzureSasCredential(options.Token.TrimStart('?')));
+                return new BlobClient(blobUri, new AzureSasCredential(options.Token.TrimStart('?')), clientOptions);
             }
 
-            throw new ArgumentException($"One of the following must be set: '{options.ConnectionString}' or '{options.Name}'!");
-        }
-
-        private static bool IsConnectionString(string value)
-        {
-            return value.Contains("=") && (value.Contains("AccountName=") || value.Contains("UseDevelopmentStorage") || value.Contains("BlobEndpoint="));
+            throw new ArgumentException("One of the following must be set: 'ConnectionString' or 'Name'!");
         }
     }
 }

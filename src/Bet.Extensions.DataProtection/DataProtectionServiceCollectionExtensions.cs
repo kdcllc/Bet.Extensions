@@ -1,8 +1,9 @@
 using System;
 
+using Azure.Extensions.AspNetCore.DataProtection.Keys;
+
 using Bet.Extensions.DataProtection.AzureStorage;
 
-using Azure.Extensions.AspNetCore.DataProtection.Keys;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -52,7 +53,7 @@ namespace Microsoft.Extensions.DependencyInjection
             var provider = builder.Services.BuildServiceProvider();
             var options = provider.GetRequiredService<IOptions<DataProtectionAzureStorageOptions>>();
 
-if (string.IsNullOrEmpty(options.Value.KeyVaultKeyId))
+            if (string.IsNullOrEmpty(options.Value.KeyVaultKeyId))
             {
                 throw new InvalidOperationException($"{nameof(DataProtectionAzureStorageOptions.KeyVaultKeyId)} must be set.");
             }

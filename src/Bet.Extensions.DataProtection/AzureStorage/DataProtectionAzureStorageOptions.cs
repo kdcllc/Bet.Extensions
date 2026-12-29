@@ -43,6 +43,8 @@ namespace Bet.Extensions.DataProtection.AzureStorage
         [Required]
         public string KeyBlobName { get; set; } = string.Empty;
 
+        internal Azure.Storage.Blobs.BlobClientOptions? ClientOptions { get; set; }
+
         /// <summary>
         /// Credential used for managed identity access to Key Vault and Storage. Defaults to <see cref="DefaultAzureCredential"/>.
         /// </summary>
