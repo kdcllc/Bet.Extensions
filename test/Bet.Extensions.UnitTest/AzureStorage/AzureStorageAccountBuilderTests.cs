@@ -86,7 +86,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             Assert.Equal("127.0.0.1", account.BlobEndpoint.Host);
         }
 
-        [Fact(Skip = "BUG: SAS branch passes Name as endpointSuffix so CloudStorageAccount ctor throws ArgumentNullException — src/Bet.Extensions.AzureStorage/Options/StorageAccountOptionsSetup.cs:116")]
+        [Fact]
         public async Task Setup_Uses_Sas_Token_When_Name_And_Token_Provided()
         {
             var sp = Build(

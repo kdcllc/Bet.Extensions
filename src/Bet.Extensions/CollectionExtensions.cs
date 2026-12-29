@@ -20,9 +20,15 @@ namespace System.Collections.Generic
                 {
                     var chunk = new T[size];
                     chunk[0] = iter.Current;
-                    for (var i = 1; i < size && iter.MoveNext(); i++)
+                    var count = 1;
+                    while (count < size && iter.MoveNext())
                     {
-                        chunk[i] = iter.Current;
+                        chunk[count++] = iter.Current;
+                    }
+
+                    if (count < size)
+                    {
+                        Array.Resize(ref chunk, count);
                     }
 
                     yield return chunk;

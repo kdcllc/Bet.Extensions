@@ -184,7 +184,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             Assert.Null(await _sut.GetAsync<TestPayload>("k", "k"));
         }
 
-        [Fact(Skip = "BUG: GetAsync<T>(blobName) forwards (named, blobName) to GetAsync in swapped order so the default-account overload always throws — src/Bet.Extensions.AzureStorage/StorageBlob.cs:196")]
+        [Fact]
         public async Task GetAsync_Generic_Default_Overload_Reads_Named_Blob()
         {
             SetupBlobContent("k", "{\"Name\":\"n\",\"Count\":3}");
@@ -307,7 +307,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             _container.Verify(c => c.GetBlockBlobReference(It.IsAny<string>()), Times.Exactly(4));
         }
 
-        [Fact(Skip = "BUG: Batch() pads the last partial chunk with default values so AddBatchAsync returns an extra empty id — src/Bet.Extensions/CollectionExtensions.cs:22")]
+        [Fact]
         public async Task AddBatchAsync_Partial_Last_Batch_Returns_One_Id_Per_Item()
         {
             _container.Setup(c => c.GetBlockBlobReference(It.IsAny<string>()))

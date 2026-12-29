@@ -185,7 +185,7 @@ namespace Bet.Extensions.AzureStorage
 
             string data;
 
-            using (var stream = await GetAsync(blobName, named, cancellationToken))
+            using (var stream = await GetAsync(named, blobName, cancellationToken))
             {
                 if (stream == null)
                 {

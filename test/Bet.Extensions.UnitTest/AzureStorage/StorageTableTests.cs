@@ -88,7 +88,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             Assert.False(await _sut.ExistsAsync(string.Empty, new TestEntity { PartitionKey = "p", RowKey = "r" }));
         }
 
-        [Fact(Skip = "BUG: ExistsAsync casts the retrieved entity (TableResult.Result) to TableResult, so an existing entity throws InvalidCastException instead of returning true — src/Bet.Extensions.AzureStorage/StorageTable.cs:154")]
+        [Fact]
         public async Task ExistsAsync_Returns_True_When_Entity_Present()
         {
             SetupExecute(new DynamicTableEntity("p", "r"));
