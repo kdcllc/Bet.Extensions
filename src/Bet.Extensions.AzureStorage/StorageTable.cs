@@ -151,7 +151,7 @@ namespace Bet.Extensions.AzureStorage
                 async () =>
                 {
                     var retrieveOperation = TableOperation.Retrieve(partitionKey, rowkey);
-                    return await table.ExecuteAndGetResultAsync<TableResult>(retrieveOperation, cancellationToken) != null;
+                    return (await table.ExecuteAsync(retrieveOperation, cancellationToken)).Result != null;
                 },
                 nameof(ExistsAsync));
         }
@@ -168,7 +168,7 @@ namespace Bet.Extensions.AzureStorage
                 async () =>
                 {
                     var retrieveOperation = TableOperation.Retrieve(entity.PartitionKey, entity.RowKey);
-                    return await table.ExecuteAndGetResultAsync<TableResult>(retrieveOperation, cancellationToken) != null;
+                    return (await table.ExecuteAsync(retrieveOperation, cancellationToken)).Result != null;
                 },
                 nameof(ExistsAsync));
         }

@@ -1,7 +1,9 @@
 <Project>
 
   <PropertyGroup Label="Basic Settings">
-    <VersionPrefix>4.0.1-preview1</VersionPrefix>
+    <!-- CI sets -p:Version from GitVersion (GitVersion.yml); local builds are 0.0.0-local -->
+    <VersionPrefix>0.0.0</VersionPrefix>
+    <VersionSuffix>local</VersionSuffix>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <SuppressNETCoreSdkPreviewMessage>true</SuppressNETCoreSdkPreviewMessage>
     <LangVersion>preview</LangVersion>

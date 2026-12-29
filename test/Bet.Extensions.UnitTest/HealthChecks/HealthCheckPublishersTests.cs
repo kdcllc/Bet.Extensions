@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -40,7 +41,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
             });
 #pragma warning restore CA2000 // Dispose objects before losing scope
 
-            var port = 8181;
+            var port = GetFreePort();
 
             var publishers = new List<IHealthCheckPublisher>
             {
@@ -56,12 +57,21 @@ namespace Bet.Extensions.UnitTest.HealthChecks
             var publisher = services.GetServices<IHealthCheckPublisher>().OfType<SocketHealthCheckPublisher>().Single();
 
             var response = string.Empty;
+            Exception clientError = null;
 
             var clientThread = new Thread(() =>
             {
                 _output.WriteLine("client-started");
 
-                response = TcpClientResponse(port, "ping");
+                try
+                {
+                    response = TcpClientResponse(port, "ping");
+                }
+                catch (Exception ex)
+                {
+                    // never throw on a background thread; asserted on the test thread.
+                    clientError = ex;
+                }
 
                 _output.WriteLine("client-stopped");
             });
@@ -74,8 +84,9 @@ namespace Bet.Extensions.UnitTest.HealthChecks
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 await Task.Factory.StartNew(async () => await publisher.PublishAsync(report, cts.Token), cts.Token, TaskCreationOptions.None, TaskScheduler.Default);
 
-                Thread.Sleep(TimeSpan.FromSeconds(4));
+                clientThread.Join(TimeSpan.FromSeconds(15));
 
+                Assert.Null(clientError);
                 Assert.Equal("ping", response);
                 Assert.Equal(HealthStatus.Healthy, report.Status);
             }
@@ -90,7 +101,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         {
             var loggerHelper = new XunitTestOutputHelper();
 
-            var port = 8080;
+            var port = GetFreePort();
 
             var host = new HostBuilder()
                 .ConfigureLogging(loggerBuilder =>
@@ -165,27 +176,47 @@ namespace Bet.Extensions.UnitTest.HealthChecks
             await host.StopAsync();
         }
 
-        private string TcpClientResponse(int port, string message)
+        private static int GetFreePort()
         {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
             try
             {
-                using var client = new TcpClient("localhost", port);
-                using var stream = client.GetStream();
-                var data = message.ToBytes();
-                stream.Write(data, 0, data.Length);
-                data = new byte[256];
-
-                var bytes = stream.Read(data, 0, data.Length);
-                var response = data.ConvertToString(0, bytes);
-                stream.Close();
-                client.Close();
-
-                return response;
+                return ((IPEndPoint)listener.LocalEndpoint).Port;
             }
-            catch (Exception ex)
+            finally
             {
-                _output.WriteLine(ex.Message);
-                throw;
+                listener.Stop();
+            }
+        }
+
+        private string TcpClientResponse(int port, string message)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (true)
+            {
+                try
+                {
+                    using var client = new TcpClient();
+                    client.Connect(IPAddress.Loopback, port);
+                    using var stream = client.GetStream();
+                    var data = message.ToBytes();
+                    stream.Write(data, 0, data.Length);
+                    data = new byte[256];
+
+                    var bytes = stream.Read(data, 0, data.Length);
+                    return data.ConvertToString(0, bytes);
+                }
+                catch (Exception ex) when (ex is SocketException || ex is System.IO.IOException)
+                {
+                    _output.WriteLine(ex.Message);
+                    if (DateTime.UtcNow >= deadline)
+                    {
+                        throw;
+                    }
+
+                    Thread.Sleep(200);
+                }
             }
         }
 

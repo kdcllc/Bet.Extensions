@@ -38,14 +38,9 @@ namespace Bet.Extensions.ML.DataLoaders
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            using (var ms = new MemoryStream())
-            {
-                var arr = Encoding.UTF8.GetBytes(json);
-                ms.Write(arr, 0, arr.Length);
-                ms.Position = 0;
+            var ms = new MemoryStream(Encoding.UTF8.GetBytes(json));
 
-                _modelStorage.AddOrUpdate(name, ms, (_, __) => ms);
-            }
+            _modelStorage.AddOrUpdate(name, ms, (_, __) => ms);
 
             return Task.CompletedTask;
         }
@@ -56,7 +51,12 @@ namespace Bet.Extensions.ML.DataLoaders
 
             if (_modelStorage.TryGetValue(name, out var stream))
             {
-                using (var reader = new StreamReader(stream))
+                if (stream.CanSeek)
+                {
+                    stream.Position = 0;
+                }
+
+                using (var reader = new StreamReader(stream, Encoding.UTF8, true, 1024, leaveOpen: true))
                 {
                     var obj = JsonConvert.DeserializeObject<TResult>(reader.ReadToEnd());
 

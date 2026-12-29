@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,7 +15,7 @@ namespace Bet.Extensions.UnitTest
         {
             var testInstance = new AsyncExpiringLazy<TokenResponse>(async metadata =>
             {
-                await Task.Delay(1000);
+                await Task.Delay(10);
 
                 return new AsyncExpirationValue<TokenResponse>
                 {
@@ -23,7 +23,7 @@ namespace Bet.Extensions.UnitTest
                     {
                         AccessToken = Guid.NewGuid().ToString()
                     },
-                    ValidUntil = DateTimeOffset.UtcNow.AddSeconds(2)
+                    ValidUntil = DateTimeOffset.UtcNow.AddMilliseconds(400)
                 };
             });
 
@@ -39,12 +39,12 @@ namespace Bet.Extensions.UnitTest
             // 3b. verify it is not null
             Assert.NotNull(token.AccessToken);
 
-            // 4. fetch the value again. Since it's lifetime is 2 seconds, it should be still the same
+            // 4. fetch the value again. Since it's lifetime is 400ms, it should be still the same
             var token2 = await testInstance.Value();
             Assert.Same(token, token2);
 
-            // 5. sleep for 2 seconds to let the value expire
-            await Task.Delay(2000);
+            // 5. sleep past expiry to let the value expire
+            await Task.Delay(600);
 
             // 6. fetch again
             var token3 = await testInstance.Value();

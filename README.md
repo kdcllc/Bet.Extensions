@@ -1,14 +1,13 @@
 # Bet.Extensions Libraries
 
 [![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://raw.githubusercontent.com/kdcllc/Bet.Extensions/master/LICENSE)
-[![Build status](https://ci.appveyor.com/api/projects/status/juk1eq7dy9l68mln?svg=true)](https://ci.appveyor.com/project/kdcllc/bet-extensions)
+[![Publish CI/CD](https://github.com/kdcllc/Bet.Extensions/actions/workflows/publish.yml/badge.svg)](https://github.com/kdcllc/Bet.Extensions/actions/workflows/publish.yml)
 [![NuGet](https://img.shields.io/nuget/v/Bet.Extensions.svg)](https://www.nuget.org/packages?q=Bet.Extensions)
 ![Nuget](https://img.shields.io/nuget/dt/Bet.Extensions)
-[![feedz.io](https://img.shields.io/badge/endpoint.svg?url=https://f.feedz.io/kdcllc/bet-extensions/shield/Bet.Extensions/latest)](https://f.feedz.io/kdcllc/bet-extensions/packages/Bet.Extensions/latest/download)
 
 > The second letter in the Hebrew alphabet is the ב bet/beit. Its meaning is "house". In the ancient pictographic Hebrew it was a symbol resembling a tent on a landscape.
 
-_Note: Pre-release packages are distributed via [feedz.io](https://f.feedz.io/kdcllc/bet-extensions/nuget/index.json)._
+Documentation site: <https://kdcllc.github.io/Bet.Extensions/>
 
 This goal of this repo is to provide with a reusable functionality for developing Microservices with Docker and Kubernetes.
 These libraries extend `Microsoft.Extensions` and `Microsoft.Extensions` namespaces accordingly.
@@ -61,6 +60,49 @@ If you like or are using this project to learn or start your solution, please gi
 All of the sample applications are deployable to local Kubernetes Cluster.
 
 1. [`Bet.Hosting.Sample`](./src/Bet.Hosting.Sample/) - DotNetCore Worker App that can run in Kubernetes as CronJob.
+
+## Running tests and coverage
+
+```bash
+dotnet restore Bet.Extensions.sln
+dotnet build Bet.Extensions.sln
+DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj
+```
+
+`DOTNET_ROLL_FORWARD=Major` is only needed when no `net6.0` runtime is installed.
+
+The tests are offline: Azure services are mocked, and the 3 tests tagged `Integration` are skipped.
+
+Per-library line coverage is measured and enforced by `build/coverage.sh`:
+
+```bash
+bash build/coverage.sh                        # enforce thresholds
+bash build/coverage.sh --no-threshold         # report only
+bash build/coverage.sh --filter "FullyQualifiedName~Options"   # extra args go to dotnet test
+```
+
+- `COVERAGE_TOTAL_MIN` (default `70`) - minimum total line coverage, percent.
+- `COVERAGE_PACKAGE_MIN` (default `50`) - minimum line coverage per library, percent.
+- Exit codes: `0` pass, `1` threshold failure, `2` build or test failure, `3` no coverage file.
+
+## Branching and releases
+
+This repo uses a SimplyAgile release model with [GitVersion](https://gitversion.net/) (`GitVersion.yml`, GitHubFlow):
+
+- `master` is the only long-lived branch. Work happens on short-lived `feat/*`, `feature/*` or `fix/*` branches merged by pull request.
+- `.github/workflows/pr.yml` builds, tests and packs every pull request into `master`, and fails when `src/` or `build/` changes without a `CHANGELOG.md` entry (label the PR `skip-changelog` to bypass).
+- `.github/workflows/publish.yml` computes the version with GitVersion, builds, tests, packs, publishes to NuGet with [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), and creates the GitHub Release (tag = version) with notes from `CHANGELOG.md`:
+  - **Stable:** runs automatically on every push to `master` (a merged pull request) that touches `src/`, `build/`, `Directory.Build.*` or `GitVersion.yml`, for example `4.1.0`. You can also run it by hand on `master`.
+  - **Preview:** runs only by hand. Open Actions > Publish CI/CD > Run workflow and pick a `feat/*`, `feature/*` or `fix/*` branch. It publishes a prerelease such as `4.2.0-my-branch.3` to NuGet and as a GitHub prerelease. Each new commit on the branch gives the next number. Runs on other branches fail.
+- Versions: each release tag bumps the next patch. For a minor or major bump add `+semver: minor` or `+semver: major` to a commit message, or raise `next-version` in `GitVersion.yml`.
+- `.github/workflows/pages.yml` deploys the `docs/` folder to GitHub Pages.
+
+Preview the version locally:
+
+```bash
+dotnet tool restore
+dotnet gitversion /showvariable SemVer
+```
 
 ## About Docker Images
 

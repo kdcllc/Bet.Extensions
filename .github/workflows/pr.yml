@@ -1,0 +1,47 @@
+name: "PR CI"
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+env:
+  configuration: Release
+  solution: Bet.Extensions.sln
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history for the changelog diff
+
+      # net6.0 runtime for the tests; the newest SDK listed builds the solution.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      - name: Require CHANGELOG update
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+        run: |
+          changed="$(git diff --name-only origin/${{ github.base_ref }}...HEAD)"
+          if echo "$changed" | grep -qE '^(src|build)/' && ! echo "$changed" | grep -qx 'CHANGELOG.md'; then
+            echo "::error::Product code changed but CHANGELOG.md was not updated (add an entry, or label the PR skip-changelog)"
+            exit 1
+          fi
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.solution }} -v quiet
+
+      - name: Build
+        run: dotnet build ${{ env.solution }} --no-restore --configuration ${{ env.configuration }}
+
+      - name: Test
+        run: dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --no-build --configuration ${{ env.configuration }} --verbosity normal
+
+      - name: Pack (validation only)
+        run: dotnet pack ${{ env.solution }} --no-build --configuration ${{ env.configuration }} -o packages

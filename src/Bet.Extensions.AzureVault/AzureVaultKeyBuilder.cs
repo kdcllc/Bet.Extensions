@@ -23,6 +23,11 @@ namespace Microsoft.Extensions.Configuration
     public static class AzureVaultKeyBuilder
     {
         /// <summary>
+        /// Test seam. When set it creates the Key Vault client instead of the AzureServiceTokenProvider.
+        /// </summary>
+        internal static Func<KeyVaultClient>? KeyVaultClientFactory { get; set; }
+
+        /// <summary>
         /// Adds Azure Key Vault with VS.NET authentication in the Development and MSI in production.
         /// If MSI authentication fails it falls back to Client Id and Secret pair if specified in the configuration.
         /// If needed use AppAuthentication global cli tool for Docker MSI authentication.
@@ -58,13 +63,16 @@ namespace Microsoft.Extensions.Configuration
             {
                 try
                 {
+                    var factory = KeyVaultClientFactory;
                     var policy = Policy
                         .Handle<AzureServiceTokenProviderException>()
                         .WaitAndRetry(tokenAuthRetry, retryAttempt => TimeSpan.FromSeconds(Math.Pow(3, retryAttempt)));
 
-                    var azureServiceTokenProvider = new AzureServiceTokenProvider();
+                    var azureServiceTokenProvider = factory == null ? new AzureServiceTokenProvider() : null;
 
-                    KeyVaultClient Kv() => new KeyVaultClient(new KeyVaultClient.AuthenticationCallback(azureServiceTokenProvider.KeyVaultTokenCallback));
+                    KeyVaultClient Kv() => factory != null
+                        ? factory()
+                        : new KeyVaultClient(new KeyVaultClient.AuthenticationCallback(azureServiceTokenProvider!.KeyVaultTokenCallback));
 
                     var keyVaultClient = policy.Execute(Kv);
 
@@ -114,7 +122,7 @@ namespace Microsoft.Extensions.Configuration
             if (!string.IsNullOrWhiteSpace(options?.ClientId)
                 && !string.IsNullOrWhiteSpace(options?.ClientSecret))
             {
-                var secret = options?.ClientSecret.FromBase64String();
+                var secret = options?.ClientSecret?.FromBase64String();
 
                 // load values that are not specific to the environment.
                 builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(options?.BaseUrl, options?.ClientId, secret)
@@ -172,9 +180,18 @@ namespace Microsoft.Extensions.Configuration
                     enviroments.TryGetValue(hostingEnviromentName, out prefix);
                 }
 
-                var azureServiceTokenProvider = new AzureServiceTokenProvider();
+                var factory = KeyVaultClientFactory;
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                var keyVaultClient = new KeyVaultClient(new KeyVaultClient.AuthenticationCallback(azureServiceTokenProvider.KeyVaultTokenCallback));
+                KeyVaultClient keyVaultClient;
+                if (factory != null)
+                {
+                    keyVaultClient = factory();
+                }
+                else
+                {
+                    var azureServiceTokenProvider = new AzureServiceTokenProvider();
+                    keyVaultClient = new KeyVaultClient(new KeyVaultClient.AuthenticationCallback(azureServiceTokenProvider.KeyVaultTokenCallback));
+                }
 #pragma warning restore CA2000 // Dispose objects before losing scope
 
                 foreach (var splitEndpoint in keyVaultEndpoints.Split(';'))

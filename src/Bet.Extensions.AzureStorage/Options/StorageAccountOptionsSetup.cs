@@ -113,7 +113,7 @@ namespace Bet.Extensions.AzureStorage.Options
             else if (options.Name != null
                 && !string.IsNullOrEmpty(options.Token))
             {
-                account = new CloudStorageAccount(new StorageCredentials(options.Token), options.Name, true);
+                account = new CloudStorageAccount(new StorageCredentials(options.Token), options.Name, "core.windows.net", true);
 
                 _logger.LogInformation("[Azure Storage][Authentication] Using SAS Token.");
             }

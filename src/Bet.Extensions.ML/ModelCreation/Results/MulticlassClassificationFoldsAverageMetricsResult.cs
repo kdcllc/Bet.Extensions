@@ -23,6 +23,12 @@ namespace Bet.Extensions.ML.ModelCreation.Results
             CalculateMetrics();
         }
 
+        [Newtonsoft.Json.JsonConstructor]
+        private MulticlassClassificationFoldsAverageMetricsResult()
+        {
+            _crossValResults = new List<CrossValidationResult<MulticlassClassificationMetrics>>();
+        }
+
         public double MicroAccuracyAverage { get; set; }
 
         public double MicroAccuraciesStdDeviation { get; set; }
