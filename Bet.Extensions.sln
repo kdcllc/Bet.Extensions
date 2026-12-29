@@ -47,7 +47,7 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Bet.Extensions.UnitTest", "
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "build", "build", "{4F4487AB-8C32-4B62-881C-7AEB84EE98E5}"
 	ProjectSection(SolutionItems) = preProject
-		build\dependencies.props = build\dependencies.props
+		Directory.Packages.props = Directory.Packages.props
 		build\settings.props = build\settings.props
 		build\sources.props = build\sources.props
 	EndProjectSection

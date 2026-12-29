@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -7,7 +7,8 @@ using System.Threading.Tasks;
 
 using Bet.Extensions.AzureStorage.Options;
 
-using Microsoft.Azure.Storage.Blob;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 
 namespace Bet.Extensions.AzureStorage
 {
@@ -174,7 +175,7 @@ namespace Bet.Extensions.AzureStorage
         /// <param name="prefix">The prefix to be used for the search.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns></returns>
-        Task<IEnumerable<CloudBlockBlob>> GetAllAsync(string named, string prefix = "", CancellationToken cancellationToken = default);
+        Task<IEnumerable<BlobItem>> GetAllAsync(string named, string prefix = "", CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Gets all blobs in the container.
@@ -182,7 +183,7 @@ namespace Bet.Extensions.AzureStorage
         /// <param name="prefix">The prefix to be used for the search.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns></returns>
-        Task<IEnumerable<CloudBlockBlob>> GetAllAsync(string prefix = "", CancellationToken cancellationToken = default);
+        Task<IEnumerable<BlobItem>> GetAllAsync(string prefix = "", CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Gets a single blob as stream based on blob's name.
@@ -225,21 +226,21 @@ namespace Bet.Extensions.AzureStorage
         Task<T> GetAsync<T>(string blobName, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Gets <see cref="CloudBlockBlob"/>.
+        /// Gets <see cref="BlobClient"/>.
         /// </summary>
         /// <param name="named">The name of the container options that were registered.</param>
         /// <param name="blobName">The name of the blob.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns></returns>
-        Task<CloudBlockBlob?> GetBlobAsync(string named, string blobName, CancellationToken cancellationToken = default);
+        Task<BlobClient?> GetBlobAsync(string named, string blobName, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Gets <see cref="CloudBlockBlob"/>.
+        /// Gets <see cref="BlobClient"/>.
         /// </summary>
         /// <param name="blobName">The name of the blob.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns></returns>
-        Task<CloudBlockBlob?> GetBlobAsync(string blobName, CancellationToken cancellationToken = default);
+        Task<BlobClient?> GetBlobAsync(string blobName, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Gets blob bytes based on the blob name in the container.
@@ -264,7 +265,7 @@ namespace Bet.Extensions.AzureStorage
         /// <param name="named">The name of the container options that were registered.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns></returns>
-        Lazy<Task<CloudBlobContainer>> GetNamedContainer(string named, CancellationToken cancellationToken = default);
+        Lazy<Task<BlobContainerClient>> GetNamedContainer(string named, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Saves the byte array to the OS file system.

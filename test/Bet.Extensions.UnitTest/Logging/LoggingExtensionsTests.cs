@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Bet.Extensions.Logging.Azure;
 using Bet.Extensions.Options;
 
-using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using Serilog;
+
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 using Xunit;
 
@@ -28,135 +30,155 @@ namespace Bet.Extensions.UnitTest.Logging
         }
 
         [Fact]
-        public void LogAnalytics_Should_Not_Add_Sink_When_WorkspaceId_Empty()
+        public void GetMaskedDebugView_Contains_Key_And_Masks_Value()
         {
-            var lc = new LoggerConfiguration();
+            var config = Build(new() { ["Secrets:Password"] = "s3cr3t-value-123" });
 
-            var result = lc.AddAzureLogAnalytics(Build(new()));
+            var view = config.GetMaskedDebugView();
 
-            Assert.Same(lc, result);
+            Assert.Contains("Secrets:Password=***", view);
+            Assert.DoesNotContain("s3cr3t-value-123", view);
         }
 
         [Fact]
-        public void LogAnalytics_Should_Throw_On_Invalid_WorkspaceId_When_Validation_Enabled()
+        public void DebugConfigurations_Does_Not_Write_Values_To_Console()
         {
-            var config = Build(new() { ["AzureLogAnalytics:WorkspaceId"] = "not-a-guid" });
-
-            Assert.Throws<OptionsValidationException>(() => new LoggerConfiguration().AddAzureLogAnalytics(config));
-        }
-
-        [Fact]
-        public void LogAnalytics_Should_Configure_Sink_With_Valid_Workspace()
-        {
-            var config = Build(new()
+            var config = Build(new() { ["Secrets:Password"] = "s3cr3t-value-123" });
+            var original = Console.Out;
+            using var sw = new System.IO.StringWriter();
+            try
             {
-                ["AzureLogAnalytics:WorkspaceId"] = ValidGuid,
-                ["AzureLogAnalytics:AuthenticationId"] = Convert.ToBase64String(new byte[] { 1, 2, 3, 4 }),
-            });
-            var lc = new LoggerConfiguration();
-
-            var result = lc.AddAzureLogAnalytics(config, applicationName: "My-App", batchSize: 5);
-
-            Assert.Same(lc, result);
-        }
-
-        [Fact]
-        public void AppInsights_Provider_Overload_Should_Return_Same_Config_When_Key_Empty()
-        {
-            var config = Build(new());
-            var sp = new ServiceCollection().AddSingleton<IConfiguration>(config).BuildServiceProvider();
-            var lc = new LoggerConfiguration();
-
-            Assert.Same(lc, lc.AddApplicationInsights(sp));
-        }
-
-        [Fact]
-        public void AppInsights_Provider_Overload_Should_Throw_On_Invalid_Key()
-        {
-            var config = Build(new() { ["ApplicationInsights:InstrumentationKey"] = "bad" });
-            var sp = new ServiceCollection().AddSingleton<IConfiguration>(config).BuildServiceProvider();
-
-            Assert.Throws<OptionsValidationException>(() => new LoggerConfiguration().AddApplicationInsights(sp));
-        }
-
-        [Fact]
-        public void AppInsights_Provider_Overload_Should_Use_Registered_TelemetryConfiguration()
-        {
-            var config = Build(new()
+                Console.SetOut(sw);
+                config.DebugConfigurations();
+                config.DebugConfigurationsWithSerilog();
+            }
+            finally
             {
-                ["ApplicationInsights:InstrumentationKey"] = ValidGuid,
-                ["ApplicationInsights:EnableEvents"] = "true",
-                ["ApplicationInsights:EnableTraces"] = "true",
-            });
-            var telemetry = new TelemetryConfiguration { InstrumentationKey = ValidGuid };
-            var sp = new ServiceCollection()
-                .AddSingleton<IConfiguration>(config)
-                .AddSingleton(telemetry)
-                .BuildServiceProvider();
-            var lc = new LoggerConfiguration();
+                Console.SetOut(original);
+            }
 
-            Assert.Same(lc, lc.AddApplicationInsights(sp));
+            Assert.DoesNotContain("s3cr3t-value-123", sw.ToString());
         }
 
         [Fact]
-        public void AppInsights_Provider_Overload_Should_Create_TelemetryConfiguration_When_Not_Registered()
+        public void OpenTelemetry_Is_NoOp_When_Not_Configured()
         {
-            var config = Build(new()
+            var lc = new LoggerConfiguration();
+
+            Assert.Same(lc, lc.AddOpenTelemetry(Build(new())));
+        }
+
+        [Fact]
+        public void OpenTelemetry_Throws_On_Null_Args()
+        {
+            Assert.Throws<ArgumentNullException>(() => new LoggerConfiguration().AddOpenTelemetry((IConfiguration)null!));
+            Assert.Throws<ArgumentNullException>(() => new LoggerConfiguration().AddOpenTelemetry((ILoggerFactory)null!));
+        }
+
+        [Fact]
+        public void OpenTelemetry_ConnectionString_Registers_Sink_Without_Network()
+        {
+            var provider = new CapturingProvider();
+            string? seen = null;
+            var config = Build(new() { ["OpenTelemetry:ConnectionString"] = "InstrumentationKey=" + ValidGuid });
+
+            using var logger = new LoggerConfiguration()
+                .AddOpenTelemetry(config, "OpenTelemetry", true, cs => { seen = cs; return LoggerFactory.Create(b => b.AddProvider(provider)); }, null)
+                .CreateLogger();
+            logger.Information("hello");
+
+            Assert.Equal("InstrumentationKey=" + ValidGuid, seen);
+            Assert.Single(provider.Entries);
+        }
+
+        [Fact]
+        public void OpenTelemetry_OtlpEndpoint_Registers_Otlp_Only()
+        {
+            string? endpoint = null;
+            var factoryCalled = false;
+            var config = Build(new() { ["OpenTelemetry:OtlpEndpoint"] = "http://127.0.0.1:4317" });
+
+            new LoggerConfiguration().AddOpenTelemetry(config, "OpenTelemetry", true, _ => { factoryCalled = true; return LoggerFactory.Create(_ => { }); }, (_, e) => endpoint = e);
+
+            Assert.Equal("http://127.0.0.1:4317", endpoint);
+            Assert.False(factoryCalled);
+        }
+
+        [Fact]
+        public void OpenTelemetry_Nothing_Registered_When_Not_Configured()
+        {
+            var called = false;
+
+            new LoggerConfiguration().AddOpenTelemetry(Build(new()), "OpenTelemetry", true, _ => { called = true; return LoggerFactory.Create(_ => { }); }, (_, _) => called = true);
+
+            Assert.False(called);
+        }
+
+        [Fact]
+        public void OpenTelemetry_Forwards_Events_To_LoggerFactory()
+        {
+            var provider = new CapturingProvider();
+            using var factory = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(provider));
+            using var logger = new LoggerConfiguration().MinimumLevel.Verbose().AddOpenTelemetry(factory).CreateLogger();
+
+            logger.ForContext("SourceContext", "My.Category").Warning(new InvalidOperationException("boom"), "user {Id} failed", 42);
+
+            var entry = Assert.Single(provider.Entries);
+            Assert.Equal("My.Category", entry.Category);
+            Assert.Equal(LogLevel.Warning, entry.Level);
+            Assert.Equal("user 42 failed", entry.Message);
+            Assert.IsType<InvalidOperationException>(entry.Exception);
+            Assert.Contains(entry.State, kv => kv.Key == "Id" && Equals(kv.Value, 42));
+        }
+
+        [Fact]
+        public void OpenTelemetry_Options_Default_To_Empty()
+        {
+            var o = new OpenTelemetryOptions();
+
+            Assert.Equal(string.Empty, o.ConnectionString);
+            Assert.Equal(string.Empty, o.OtlpEndpoint);
+        }
+
+        private sealed record Entry(string Category, LogLevel Level, string Message, Exception? Exception, List<KeyValuePair<string, object?>> State);
+
+        private sealed class CapturingProvider : ILoggerProvider
+        {
+            public List<Entry> Entries { get; } = new();
+
+            public ILogger CreateLogger(string categoryName) => new Capture(this, categoryName);
+
+            public void Dispose()
             {
-                ["ApplicationInsights:InstrumentationKey"] = ValidGuid,
-                ["ApplicationInsights:EnableTraces"] = "true",
-            });
-            var sp = new ServiceCollection().AddSingleton<IConfiguration>(config).BuildServiceProvider();
-            var lc = new LoggerConfiguration();
+            }
 
-            Assert.Same(lc, lc.AddApplicationInsights(sp));
-        }
-
-#pragma warning disable CS0618
-        [Fact]
-        public void AppInsights_Obsolete_Overload_Should_Return_Config_When_Key_Empty()
-        {
-            var lc = new LoggerConfiguration();
-
-            Assert.Same(lc, lc.AddApplicationInsights(Build(new())));
-        }
-
-        [Fact]
-        public void AppInsights_Obsolete_Overload_Should_Add_Sinks_When_Enabled()
-        {
-            var config = Build(new()
+            private sealed class Capture : ILogger
             {
-                ["ApplicationInsights:InstrumentationKey"] = ValidGuid,
-                ["ApplicationInsights:EnableEvents"] = "true",
-                ["ApplicationInsights:EnableTraces"] = "true",
-            });
-            var lc = new LoggerConfiguration();
+                private readonly CapturingProvider _p;
+                private readonly string _c;
 
-            Assert.Same(lc, lc.AddApplicationInsights(config));
-        }
-#pragma warning restore CS0618
+                public Capture(CapturingProvider p, string c)
+                {
+                    _p = p;
+                    _c = c;
+                }
 
-        [Fact]
-        public void Options_Should_Default_To_Empty_And_Validate_Guid()
-        {
-            var ai = new ApplicationInsightsOptions();
-            var la = new AzureLogAnalyticsOptions();
+                public IDisposable? BeginScope<TState>(TState state)
+                    where TState : notnull => null;
 
-            Assert.Equal(string.Empty, ai.InstrumentationKey);
-            Assert.False(ai.EnableEvents);
-            Assert.False(ai.EnableTraces);
-            Assert.Equal(string.Empty, la.WorkspaceId);
-            Assert.Equal(string.Empty, la.AuthenticationId);
+                public bool IsEnabled(LogLevel logLevel) => true;
 
-            var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
-            la.WorkspaceId = "nope";
-            Assert.False(System.ComponentModel.DataAnnotations.Validator.TryValidateObject(la, new(la), results, true));
-            Assert.Contains(results, r => r.ErrorMessage == "Must be valid Guid Id");
+                public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                {
+                    var kv = (state as IEnumerable<KeyValuePair<string, object?>>)?.ToList() ?? new();
+                    _p.Entries.Add(new Entry(_c, logLevel, formatter(state, exception), exception, kv));
+                }
+            }
         }
 
         private const string ValidGuid = "8a6a3d2e-1f0b-4c1a-9a55-0c1d2e3f4a5b";
 
-        private static IConfigurationRoot Build(Dictionary<string, string> values)
+        private static IConfigurationRoot Build(Dictionary<string, string?> values)
             => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 }

@@ -17,7 +17,7 @@ Rung 1  New tests          →  only tests created or rewritten in this change
 Rung 2  Impacted tests     →  existing tests that exercise the files you changed
             │ pass
             ▼
-Rung 3  Full suites        →  DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj
+Rung 3  Full suites        →  dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj
             ONLY after every planned change in the cycle is applied
 ```
 
@@ -48,7 +48,7 @@ orchestrator's Phase 5 Quality Checks.
 Run only the test files or test ids you just added or substantially rewrote:
 
 ```bash
-DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"
+dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"
 ```
 
 If you wrote no new tests (implementation-only change), skip rung 1 and say so, then
@@ -96,7 +96,7 @@ this to the whole suite.
 | src/Bet.Extensions/DependencyInjection/ | test/Bet.Extensions.UnitTest/DIFactory/ |
 | src/Bet.Extensions/ (other) | AsyncExpiringLazyTests.cs plus test files that use the changed type |
 
-All runs from the repo root: `DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<Namespace.or.Class>"`. Packages with no tests yet (Options, Logging, DataProtection, LetsEncrypt) treat rung 2 as a no-op and say so.
+All runs from the repo root: `dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<Namespace.or.Class>"`. Packages with no tests yet (Options, Logging, DataProtection, LetsEncrypt) treat rung 2 as a no-op and say so.
 
 ### Discover extras
 
@@ -108,7 +108,7 @@ rung 2 is empty (brand-new module), treat it as a no-op and say so.
 ## Rung 3 — Full suites (cycle end only)
 
 ```bash
-DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj
+dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj
 ```
 
 Single stack: the one test project above is the full suite. Also run `dotnet build Bet.Extensions.sln --no-restore` at cycle end (type check). No linter is configured.

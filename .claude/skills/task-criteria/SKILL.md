@@ -37,7 +37,7 @@ Require evidence of `test-ladder` rungs 1–2 (new tests, then impacted tests).
 Do **not** fail a task for skipping rung 3 — the full suites run once at cycle end,
 after the final audit. The task's tests must exist, be meaningful (assert outcomes, would fail on
 regression), pass, and mock all external services. Run them yourself
-(`DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"`-style rung 1–2 run) — do not trust reported output.
+(`dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"`-style rung 1–2 run) — do not trust reported output.
 
 From the task's requirements (bug fixes and behavior changes), identify each **guarding test**; each needs a regression proof per test-ladder § Regression proof. A missing, vacuous, or unreproducible proof — including a guarding test reported as `none` — caps the verdict at NEEDS FIXES (blocking findings cite **F3**, the floor item "changed behavior has a test that fails without the change"). Re-run at least one proof per task in a scratch copy, or when you run read-only use orchestrator-supplied `terminal` output of that re-run. This check is part of dimension 4, so it runs in full under `eval_depth: light` too.
 

@@ -21,11 +21,11 @@ test is a failed task.
 - **Mock all external services.** No test may hit the network or a live service.
 mock at the Azure SDK client and Microsoft.Extensions abstraction boundaries (Moq on interfaces such as IOptions/ILogger/storage or Key Vault client wrappers; in-memory configuration via `ConfigurationBuilder().AddInMemoryCollection`) — never call real Azure endpoints. Bet.Extensions.Testing provides xUnit logging helpers and test attributes; ML datasets live in test/Bet.Extensions.UnitTest/ML/DataSets.
 - **Follow the project's test conventions.** Read existing tests first and match their
-  structure, naming, and fixture usage. Test framework(s): xUnit 2 with Moq and coverlet.collector (Microsoft.NET.Test.Sdk).
+  structure, naming, and fixture usage. Test framework(s): xUnit v3 on Microsoft Testing Platform with Moq and coverlet.MTP.
 - **Use the file-read tool.** Where your harness has a file-read tool, read files with it rather than `cat`/`head`/`sed` through the shell (running a criterion's or test's command is still fine); at least one harness loads path-scoped rules only on file-read tool reads.
 - **Rules before placement.** Before creating or moving a file, read every path-scoped rule file in "Files to Read" whose globs match it; if no listed rule covers an area where you create files, say so in your report.
 - **Run what you write.** Climb rungs 1–2 of the `test-ladder` skill only
-  (`DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"`-style runs); rung 3 (full suites) runs at cycle end,
+  (`dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<TestClassOrNamespace>"`-style runs); rung 3 (full suites) runs at cycle end,
   not here. Every test you deliver must be green. For a noisy Bash or PowerShell
   command whose raw output you do not need, spawn `terminal` with the exact
   command and the result you want back (where the harness lets this agent spawn —

@@ -57,6 +57,12 @@ If you like or are using this project to learn or start your solution, please gi
         .AddSocketListener(8080);
 ```
 
+Retry and timeout resilience for a health check `HttpClient` (Polly v8 on both targets):
+
+```csharp
+    services.AddHttpClient("health").AddHealthCheckResilience(retryCount: 2, attemptTimeout: TimeSpan.FromSeconds(10));
+```
+
 ## Helm configuration for Kubernetes
 
 ```yaml

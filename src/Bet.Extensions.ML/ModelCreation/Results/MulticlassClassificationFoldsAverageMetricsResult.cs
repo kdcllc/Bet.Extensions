@@ -27,6 +27,7 @@ namespace Bet.Extensions.ML.ModelCreation.Results
         private MulticlassClassificationFoldsAverageMetricsResult()
         {
             _crossValResults = new List<CrossValidationResult<MulticlassClassificationMetrics>>();
+            AlgorithmName = string.Empty;
         }
 
         public double MicroAccuracyAverage { get; set; }

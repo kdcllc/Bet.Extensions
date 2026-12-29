@@ -26,6 +26,12 @@ namespace Bet.Extensions.Options
         /// </summary>
         public string? ClientSecret { get; set; }
 
+        /// <summary>
+        /// The Azure AD tenant id. Required together with <see cref="ClientId"/> and <see cref="ClientSecret"/>
+        /// to authenticate with a client secret.
+        /// </summary>
+        public string? TenantId { get; set; }
+
         public string Format()
         {
             var options = new JObject

@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Microsoft.Azure.KeyVault;
+using Azure;
+using Azure.Core;
+using Azure.Security.KeyVault.Secrets;
+
 using Microsoft.Extensions.Configuration;
-using Microsoft.Rest;
 
 using Xunit;
 
@@ -21,7 +21,7 @@ namespace Bet.Extensions.UnitTest.AzureVault
         [Fact]
         public void AddAzureKeyVault_With_Stub_Client_And_Prefix_Maps_Keys()
         {
-            AzureVaultKeyBuilder.KeyVaultClientFactory = Factory(Vault200);
+            AzureVaultKeyBuilder.SecretClientFactory = Factory(Vault200);
             try
             {
                 var root = AzureVaultKeyBuilder.AddAzureKeyVault(Builder(), "Development", tokenAuthRetry: 1);
@@ -33,14 +33,14 @@ namespace Bet.Extensions.UnitTest.AzureVault
             }
             finally
             {
-                AzureVaultKeyBuilder.KeyVaultClientFactory = null;
+                AzureVaultKeyBuilder.SecretClientFactory = null;
             }
         }
 
         [Fact]
         public void AddAzureKeyVault_Without_Prefix_Loads_All_Secrets_With_Reload_Interval()
         {
-            AzureVaultKeyBuilder.KeyVaultClientFactory = Factory(Vault200);
+            AzureVaultKeyBuilder.SecretClientFactory = Factory(Vault200);
             try
             {
                 var root = AzureVaultKeyBuilder.AddAzureKeyVault(
@@ -54,7 +54,7 @@ namespace Bet.Extensions.UnitTest.AzureVault
             }
             finally
             {
-                AzureVaultKeyBuilder.KeyVaultClientFactory = null;
+                AzureVaultKeyBuilder.SecretClientFactory = null;
             }
         }
 
@@ -63,7 +63,7 @@ namespace Bet.Extensions.UnitTest.AzureVault
         [InlineData(HttpStatusCode.InternalServerError)]
         public void AddAzureKeyVault_When_Vault_Fails_Returns_Configuration_Without_Vault_Sources(HttpStatusCode code)
         {
-            AzureVaultKeyBuilder.KeyVaultClientFactory = Factory(_ => new HttpResponseMessage(code));
+            AzureVaultKeyBuilder.SecretClientFactory = Factory(_ => throw new RequestFailedException((int)code, "denied"));
             try
             {
                 var builder = Builder();
@@ -74,14 +74,14 @@ namespace Bet.Extensions.UnitTest.AzureVault
             }
             finally
             {
-                AzureVaultKeyBuilder.KeyVaultClientFactory = null;
+                AzureVaultKeyBuilder.SecretClientFactory = null;
             }
         }
 
         [Fact]
         public void AddAzureKeyVaults_With_Endpoints_Loads_Mapped_Keys_From_Each_Endpoint()
         {
-            AzureVaultKeyBuilder.KeyVaultClientFactory = Factory(Vault200);
+            AzureVaultKeyBuilder.SecretClientFactory = Factory(Vault200);
             try
             {
                 var builder = Builder(false);
@@ -95,8 +95,126 @@ namespace Bet.Extensions.UnitTest.AzureVault
             }
             finally
             {
-                AzureVaultKeyBuilder.KeyVaultClientFactory = null;
+                AzureVaultKeyBuilder.SecretClientFactory = null;
             }
+        }
+
+        [Fact]
+        public void AddAzureKeyVault_When_Default_Credential_Unavailable_Falls_Back_To_Client_Secret()
+        {
+            var seen = new List<Type>();
+            AzureVaultKeyBuilder.SecretClientFactory = (_, credential) =>
+            {
+                seen.Add(credential.GetType());
+                return credential is Azure.Identity.ClientSecretCredential
+                    ? new StubSecretClient(Vault200)
+                    : throw new Azure.Identity.CredentialUnavailableException("no default credential");
+            };
+            try
+            {
+                var builder = Builder();
+                builder.AddInMemoryCollection(new Dictionary<string, string>
+                {
+                    { "AzureVault:ClientId", "11111111-2222-3333-4444-555555555555" },
+                    { "AzureVault:ClientSecret", "c2VjcmV0" },
+                    { "AzureVault:TenantId", "11111111-2222-3333-4444-666666666666" },
+                });
+
+                var root = AzureVaultKeyBuilder.AddAzureKeyVault(builder, "Development", tokenAuthRetry: 0);
+
+                Assert.Equal("val-dev--Key", root["Key"]);
+                Assert.Equal("val-Shared", root["Shared"]);
+                Assert.Equal(typeof(Azure.Identity.DefaultAzureCredential), seen[0]);
+                Assert.Equal(typeof(Azure.Identity.ClientSecretCredential), seen[seen.Count - 1]);
+            }
+            finally
+            {
+                AzureVaultKeyBuilder.SecretClientFactory = null;
+            }
+        }
+
+        [Fact]
+        public void AddAzureKeyVault_With_Zero_Retries_Loads_Values()
+        {
+            AzureVaultKeyBuilder.SecretClientFactory = Factory(Vault200);
+            try
+            {
+                var root = AzureVaultKeyBuilder.AddAzureKeyVault(Builder(), "Development", tokenAuthRetry: 0);
+
+                Assert.Equal("val-dev--Key", root["Key"]);
+                Assert.Equal("val-Shared", root["Shared"]);
+            }
+            finally
+            {
+                AzureVaultKeyBuilder.SecretClientFactory = null;
+            }
+        }
+
+        [Fact]
+        public void AddAzureKeyVault_Reloads_Changed_Secret_Values_After_Reload_Interval()
+        {
+            var version = 1;
+            AzureVaultKeyBuilder.SecretClientFactory = Factory(n => $"v{Volatile.Read(ref version)}-{n}");
+            try
+            {
+                var root = AzureVaultKeyBuilder.AddAzureKeyVault(
+                    Builder(),
+                    "Development",
+                    reloadInterval: TimeSpan.FromMilliseconds(100));
+
+                Assert.Equal("v1-Shared", root["Shared"]);
+
+                Volatile.Write(ref version, 2);
+
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                while (root["Shared"] != "v2-Shared" && DateTime.UtcNow < deadline)
+                {
+                    Thread.Sleep(50);
+                }
+
+                Assert.Equal("v2-Shared", root["Shared"]);
+            }
+            finally
+            {
+                AzureVaultKeyBuilder.SecretClientFactory = null;
+            }
+        }
+
+        [Fact]
+        public void AddAzureKeyVault_Retries_When_Credential_Unavailable()
+        {
+            var attempts = 0;
+            AzureVaultKeyBuilder.RetryDelay = _ => TimeSpan.Zero;
+            AzureVaultKeyBuilder.SecretClientFactory = (_, _) =>
+            {
+                attempts++;
+                throw new Azure.Identity.CredentialUnavailableException("no credential");
+            };
+            try
+            {
+                var root = AzureVaultKeyBuilder.AddAzureKeyVault(Builder(), "Development", tokenAuthRetry: 1);
+
+                Assert.Equal(2, attempts);
+                Assert.Equal("1", root["A"]);
+            }
+            finally
+            {
+                AzureVaultKeyBuilder.RetryDelay = a => TimeSpan.FromSeconds(Math.Pow(3, a + 1));
+                AzureVaultKeyBuilder.SecretClientFactory = null;
+            }
+        }
+
+        [Fact]
+        public void CreateCredential_Selects_Credential_From_Options()
+        {
+            var secret = new Bet.Extensions.Options.AzureVaultOptions { ClientId = "id", ClientSecret = "c2VjcmV0", TenantId = "t" };
+            var msi = new Bet.Extensions.Options.AzureVaultOptions { ClientId = "id" };
+            var none = new Bet.Extensions.Options.AzureVaultOptions();
+
+            Assert.IsType<Azure.Identity.ClientSecretCredential>(AzureVaultKeyBuilder.CreateCredential(secret, preferClientSecret: true));
+            Assert.IsType<Azure.Identity.DefaultAzureCredential>(AzureVaultKeyBuilder.CreateCredential(secret, preferClientSecret: false));
+            Assert.IsType<Azure.Identity.ManagedIdentityCredential>(AzureVaultKeyBuilder.CreateCredential(msi, preferClientSecret: false));
+            Assert.IsType<Azure.Identity.DefaultAzureCredential>(AzureVaultKeyBuilder.CreateCredential(none, preferClientSecret: false));
         }
 
         private const string Vault = "https://unit.vault.azure.net";
@@ -112,35 +230,60 @@ namespace Bet.Extensions.UnitTest.AzureVault
             return new ConfigurationBuilder().AddInMemoryCollection(data);
         }
 
-        private static Func<KeyVaultClient> Factory(Func<HttpRequestMessage, HttpResponseMessage> respond)
-            => () => new KeyVaultClient(new TokenCredentials("t"), new StubHandler(respond));
+        private static Func<Uri, TokenCredential, SecretClient> Factory(Func<string, string> secrets)
+            => (_, _) => new StubSecretClient(secrets);
 
-        private static HttpResponseMessage Json(string body)
-            => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        private static string Vault200(string name) => "val-" + name;
 
-        private static HttpResponseMessage Vault200(HttpRequestMessage r)
+        private sealed class StubSecretClient : SecretClient
         {
-            var path = r.RequestUri!.AbsolutePath;
-            if (path.TrimEnd('/') == "/secrets")
+            private static readonly string[] Names = { "dev--Key", "Shared", "prod--Other" };
+            private readonly Func<string, string> _value;
+
+            public StubSecretClient(Func<string, string> value)
+                : base(new Uri(Vault), new StubCredential())
             {
-                return Json("{\"value\":[" +
-                    "{\"id\":\"" + Vault + "/secrets/dev--Key/v1\",\"attributes\":{\"enabled\":true}}," +
-                    "{\"id\":\"" + Vault + "/secrets/Shared/v1\",\"attributes\":{\"enabled\":true}}," +
-                    "{\"id\":\"" + Vault + "/secrets/prod--Other/v1\",\"attributes\":{\"enabled\":true}}]}");
+                _value = value;
             }
 
-            var name = path.Split('/')[2];
-            return Json("{\"value\":\"val-" + name + "\",\"attributes\":{\"enabled\":true},\"id\":\"" + Vault + "/secrets/" + name + "/v1\"}");
+            public override AsyncPageable<SecretProperties> GetPropertiesOfSecretsAsync(CancellationToken cancellationToken = default)
+                => AsyncPageable<SecretProperties>.FromPages(new[] { ListPage() });
+
+            public override Pageable<SecretProperties> GetPropertiesOfSecrets(CancellationToken cancellationToken = default)
+                => Pageable<SecretProperties>.FromPages(new[] { ListPage() });
+
+            public override Response<KeyVaultSecret> GetSecret(string name, string? version = null, CancellationToken cancellationToken = default)
+                => Response.FromValue(Secret(name), null!);
+
+            public override Task<Response<KeyVaultSecret>> GetSecretAsync(string name, string? version, SecretContentType? outContentType, CancellationToken cancellationToken)
+                => Task.FromResult(Response.FromValue(Secret(name), null!));
+
+            public override Task<Response<KeyVaultSecret>> GetSecretAsync(string name, string? version = null, CancellationToken cancellationToken = default)
+            {
+                return Task.FromResult(Response.FromValue(Secret(name), null!));
+            }
+
+            private Page<SecretProperties> ListPage()
+                => Page<SecretProperties>.FromValues(Names.Select(n => Props(n)).ToList(), null, null!);
+
+            private KeyVaultSecret Secret(string name) => SecretModelFactory.KeyVaultSecret(Props(name), _value(name));
+
+            private SecretProperties Props(string name)
+            {
+                // the provider only reloads a secret whose UpdatedOn changed.
+                var props = SecretModelFactory.SecretProperties(id: new Uri($"{Vault}/secrets/{name}/v1"), name: name, updatedOn: new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero).AddSeconds(_value("stamp").Sum(c => c)));
+                props.Enabled = true;
+                return props;
+            }
         }
 
-        private sealed class StubHandler : DelegatingHandler
+        private sealed class StubCredential : TokenCredential
         {
-            private readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
+            public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
+                => new AccessToken("t", DateTimeOffset.UtcNow.AddHours(1));
 
-            public StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) => _respond = respond;
-
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-                { var response = _respond(request); response.RequestMessage = request; return Task.FromResult(response); }
+            public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
+                => new ValueTask<AccessToken>(GetToken(requestContext, cancellationToken));
         }
 
         [Fact]

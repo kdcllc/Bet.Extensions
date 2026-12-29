@@ -6,10 +6,13 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
+using Azure.Storage.Blobs.Specialized;
+
 using Bet.Extensions.AzureStorage;
 using Bet.Extensions.AzureStorage.Options;
 
-using Microsoft.Azure.Storage.Blob;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Moq;
@@ -20,7 +23,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
 {
     public class StorageBlobTests
     {
-        private readonly Mock<CloudBlobContainer> _container = StorageTestHelpers.Container();
+        private readonly Mock<BlobContainerClient> _container = StorageTestHelpers.Container();
 
         private readonly StorageBlob<StorageBlobOptions> _sut;
 
@@ -30,11 +33,11 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             _sut = Create(options, new StorageAccountOptions());
             foreach (var key in new[] { string.Empty, "k" })
             {
-                StorageTestHelpers.Inject<Lazy<Task<CloudBlobContainer>>>(
+                StorageTestHelpers.Inject<Lazy<Task<BlobContainerClient>>>(
                     _sut,
                     "_namedContainers",
                     key,
-                    new Lazy<Task<CloudBlobContainer>>(() => Task.FromResult(_container.Object)));
+                    new Lazy<Task<BlobContainerClient>>(() => Task.FromResult(_container.Object)));
             }
         }
 
@@ -49,7 +52,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
-        public async Task GetNamedContainer_Without_CloudStorageAccount_Throws_NullReference()
+        public async Task GetNamedContainer_Without_Account_Throws_NullReference()
         {
             var sut = Create(new StorageBlobOptions { ContainerName = "c" }, new StorageAccountOptions());
 
@@ -60,14 +63,29 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
-        public async Task GetAllAsync_Collects_Block_Blobs_Across_Segments()
+        public async Task GetNamedContainer_Creates_Container_With_PublicAccessType()
         {
-            var b1 = StorageTestHelpers.Blob("container/a").Object;
-            var b2 = StorageTestHelpers.Blob("container/b").Object;
-            var token = new BlobContinuationToken();
-            _container.SetupSequence(c => c.ListBlobsSegmentedAsync("pre", It.IsAny<BlobContinuationToken>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(StorageTestHelpers.BlobSegment(new IListBlobItem[] { b1 }, token))
-                .ReturnsAsync(StorageTestHelpers.BlobSegment(new IListBlobItem[] { b2 }, null));
+            var clients = new Mock<StorageAccountClients>();
+            clients.Setup(c => c.GetBlobContainerClient("pub")).Returns(_container.Object);
+            _container.Setup(c => c.CreateIfNotExistsAsync(PublicAccessType.Blob, null, null, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(StorageTestHelpers.Resp(BlobsModelFactory.BlobContainerInfo(default, DateTimeOffset.UtcNow), 201));
+            var sut = Create(
+                new StorageBlobOptions { ContainerName = "pub", PublicAccessType = PublicAccessType.Blob },
+                StorageTestHelpers.AccountOptions(clients));
+
+            var container = await sut.GetNamedContainer("n").Value;
+
+            Assert.Same(_container.Object, container);
+            _container.Verify(c => c.CreateIfNotExistsAsync(PublicAccessType.Blob, null, null, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_Collects_Blobs_Across_Pages()
+        {
+            var b1 = BlobsModelFactory.BlobItem("a");
+            var b2 = BlobsModelFactory.BlobItem("b");
+            _container.Setup(c => c.GetBlobsAsync(BlobTraits.None, BlobStates.None, "pre", It.IsAny<CancellationToken>()))
+                .Returns(StorageTestHelpers.AsyncPages<BlobItem>(new[] { b1 }, new[] { b2 }));
 
             var result = (await _sut.GetAllAsync(string.Empty, "pre")).ToList();
 
@@ -77,8 +95,8 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public async Task GetAllAsync_Default_Overload_Returns_Empty_For_Empty_Container()
         {
-            _container.Setup(c => c.ListBlobsSegmentedAsync(string.Empty, It.IsAny<BlobContinuationToken>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(StorageTestHelpers.BlobSegment(new IListBlobItem[0], null));
+            _container.Setup(c => c.GetBlobsAsync(BlobTraits.None, BlobStates.None, string.Empty, It.IsAny<CancellationToken>()))
+                .Returns(StorageTestHelpers.AsyncPages<BlobItem>(new BlobItem[0]));
 
             var result = await _sut.GetAllAsync();
 
@@ -88,9 +106,9 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public async Task GetAsync_Returns_Null_When_Blob_Does_Not_Exist()
         {
-            var blob = StorageTestHelpers.Blob("container/missing");
-            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
-            _container.Setup(c => c.GetBlobReference("missing")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("missing");
+            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(StorageTestHelpers.Resp(false));
+            _container.Setup(c => c.GetBlobClient("missing")).Returns(blob.Object);
 
             Assert.Null(await _sut.GetAsync("missing"));
             Assert.Null(await _sut.GetBytesAsync("missing"));
@@ -120,10 +138,10 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public async Task GetAsync_Swallows_Download_Exception_And_Returns_Empty_Stream()
         {
-            var blob = StorageTestHelpers.Blob("container/bad");
-            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
-            blob.Setup(b => b.DownloadToStreamAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("boom"));
-            _container.Setup(c => c.GetBlobReference("bad")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("bad");
+            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(StorageTestHelpers.Resp(true));
+            blob.Setup(b => b.DownloadToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("boom"));
+            _container.Setup(c => c.GetBlobClient("bad")).Returns(blob.Object);
 
             using var stream = await _sut.GetAsync("bad");
 
@@ -143,10 +161,10 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
-        public async Task GetBlobAsync_Returns_Block_Blob_Reference()
+        public async Task GetBlobAsync_Returns_Blob_Client()
         {
-            var blob = StorageTestHelpers.Blob("container/ref").Object;
-            _container.Setup(c => c.GetBlockBlobReference("ref")).Returns(blob);
+            var blob = StorageTestHelpers.Blob("ref").Object;
+            _container.Setup(c => c.GetBlobClient("ref")).Returns(blob);
 
             Assert.Same(blob, await _sut.GetBlobAsync("ref"));
         }
@@ -173,9 +191,9 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public async Task GetAsync_Generic_Returns_Default_For_Missing_Or_Empty_Blob()
         {
-            var blob = StorageTestHelpers.Blob("container/k");
-            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
-            _container.Setup(c => c.GetBlobReference("k")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("k");
+            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(StorageTestHelpers.Resp(false));
+            _container.Setup(c => c.GetBlobClient("k")).Returns(blob.Object);
 
             Assert.Null(await _sut.GetAsync<TestPayload>("k", "k"));
 
@@ -197,23 +215,24 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public async Task AddAsync_Stream_Uploads_And_Returns_Blob_Name_With_ContentType()
         {
-            var blob = StorageTestHelpers.Blob("container/id1");
-            _container.Setup(c => c.GetBlockBlobReference("id1")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("id1");
+            _container.Setup(c => c.GetBlobClient("id1")).Returns(blob.Object);
             using var content = new MemoryStream(new byte[] { 1, 2 });
 
             var name = await _sut.AddAsync(string.Empty, content, "id1", "text/plain");
 
             Assert.Equal("id1", name);
-            Assert.Equal("text/plain", blob.Object.Properties.ContentType);
-            blob.Verify(b => b.UploadFromStreamAsync(content, It.IsAny<CancellationToken>()), Times.Once);
+            blob.Verify(
+                b => b.UploadAsync(content, It.Is<BlobUploadOptions>(o => o.HttpHeaders.ContentType == "text/plain"), It.IsAny<CancellationToken>()),
+                Times.Once);
         }
 
         [Fact]
         public async Task AddAsync_Stream_Generates_Guid_Name_When_BlobId_Missing()
         {
-            var blob = StorageTestHelpers.Blob("container/generated");
+            var blob = StorageTestHelpers.Blob("generated");
             string? requested = null;
-            _container.Setup(c => c.GetBlockBlobReference(It.IsAny<string>()))
+            _container.Setup(c => c.GetBlobClient(It.IsAny<string>()))
                 .Callback<string>(n => requested = n)
                 .Returns(blob.Object);
             using var content = new MemoryStream();
@@ -226,17 +245,17 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public async Task AddAsync_Bytes_Uploads_Content()
         {
-            var blob = StorageTestHelpers.Blob("container/bytes");
-            _container.Setup(c => c.GetBlockBlobReference("bytes")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("bytes");
+            _container.Setup(c => c.GetBlobClient("bytes")).Returns(blob.Object);
             byte[]? uploaded = null;
-            blob.Setup(b => b.UploadFromStreamAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-                .Callback<Stream, CancellationToken>((s, _) =>
+            blob.Setup(b => b.UploadAsync(It.IsAny<Stream>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
+                .Callback<Stream, BlobUploadOptions, CancellationToken>((s, _, __) =>
                 {
                     var ms = new MemoryStream();
                     s.CopyTo(ms);
                     uploaded = ms.ToArray();
                 })
-                .Returns(Task.CompletedTask);
+                .ReturnsAsync((Azure.Response<BlobContentInfo>)null!);
 
             var name = await _sut.AddAsync(new byte[] { 9, 8, 7 }, "bytes");
 
@@ -245,43 +264,55 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
-        public async Task AddAsync_Bytes_Throws_ApplicationException_When_Upload_Returns_Null()
+        public async Task AddAsync_Uri_Copies_Blob_And_Waits_For_Completion()
         {
-            _container.Setup(c => c.GetBlockBlobReference(It.IsAny<string>())).Returns((CloudBlockBlob)null!);
+            var blob = StorageTestHelpers.Blob("copied");
+            _container.Setup(c => c.GetBlobClient("copied")).Returns(blob.Object);
+            var operation = new Mock<CopyFromUriOperation>();
+            operation.Setup(o => o.WaitForCompletionAsync(It.IsAny<CancellationToken>()))
+                .Returns(new ValueTask<Azure.Response<long>>(StorageTestHelpers.Resp(1L)));
+            var source = new Uri("https://example.test/source.bin");
+            blob.Setup(b => b.StartCopyFromUriAsync(source, null, It.IsAny<CancellationToken>())).ReturnsAsync(operation.Object);
+            blob.Setup(b => b.SetHttpHeadersAsync(It.IsAny<BlobHttpHeaders>(), null, It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Azure.Response<BlobInfo>)null!);
 
-            await Assert.ThrowsAsync<ApplicationException>(() => _sut.AddAsync(new byte[] { 1 }, "x"));
+            var name = await _sut.AddAsync(string.Empty, source, "copied", "image/png");
+
+            Assert.Equal("copied", name);
+            operation.Verify(o => o.WaitForCompletionAsync(It.IsAny<CancellationToken>()), Times.Once);
+            blob.Verify(b => b.SetHttpHeadersAsync(It.Is<BlobHttpHeaders>(h => h.ContentType == "image/png"), null, It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
         public async Task AddAsync_Object_Serializes_Complex_Types_As_Json()
         {
-            var blob = StorageTestHelpers.Blob("container/obj");
-            _container.Setup(c => c.GetBlockBlobReference("obj")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("obj");
+            _container.Setup(c => c.GetBlobClient("obj")).Returns(blob.Object);
             string? json = null;
-            blob.Setup(b => b.UploadFromStreamAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-                .Callback<Stream, CancellationToken>((s, _) => json = new StreamReader(s).ReadToEnd())
-                .Returns(Task.CompletedTask);
+            blob.Setup(b => b.UploadAsync(It.IsAny<Stream>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
+                .Callback<Stream, BlobUploadOptions, CancellationToken>((s, _, __) => json = new StreamReader(s).ReadToEnd())
+                .ReturnsAsync((Azure.Response<BlobContentInfo>)null!);
 
             await _sut.AddAsync(new TestPayload { Name = "z", Count = 1 }, "obj");
 
             Assert.Equal("{\"Name\":\"z\",\"Count\":1}", json);
-            Assert.Equal("application/json", blob.Object.Properties.ContentType);
+            blob.Verify(b => b.UploadAsync(It.IsAny<Stream>(), It.Is<BlobUploadOptions>(o => o.HttpHeaders.ContentType == "application/json"), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
         public async Task AddAsync_Object_Stores_Simple_Types_As_Plain_Text()
         {
-            var blob = StorageTestHelpers.Blob("container/txt");
-            _container.Setup(c => c.GetBlockBlobReference("txt")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("txt");
+            _container.Setup(c => c.GetBlobClient("txt")).Returns(blob.Object);
             string? text = null;
-            blob.Setup(b => b.UploadFromStreamAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-                .Callback<Stream, CancellationToken>((s, _) => text = new StreamReader(s).ReadToEnd())
-                .Returns(Task.CompletedTask);
+            blob.Setup(b => b.UploadAsync(It.IsAny<Stream>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
+                .Callback<Stream, BlobUploadOptions, CancellationToken>((s, _, __) => text = new StreamReader(s).ReadToEnd())
+                .ReturnsAsync((Azure.Response<BlobContentInfo>)null!);
 
             await _sut.AddAsync(string.Empty, (object)"plain", "txt");
 
             Assert.Equal("plain", text);
-            Assert.Equal("text/plain", blob.Object.Properties.ContentType);
+            blob.Verify(b => b.UploadAsync(It.IsAny<Stream>(), It.Is<BlobUploadOptions>(o => o.HttpHeaders.ContentType == "text/plain"), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -297,21 +328,21 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public async Task AddBatchAsync_Adds_Every_Item_And_Returns_Ids()
         {
-            _container.Setup(c => c.GetBlockBlobReference(It.IsAny<string>()))
-                .Returns<string>(n => StorageTestHelpers.Blob("container/" + n).Object);
+            _container.Setup(c => c.GetBlobClient(It.IsAny<string>()))
+                .Returns<string>(n => StorageTestHelpers.Blob("" + n).Object);
 
             var ids = await _sut.AddBatchAsync(new[] { "a", "b", "c", "d" }, 2);
 
             Assert.Equal(4, ids.Count);
             Assert.All(ids, id => Assert.True(Guid.TryParse(id, out _)));
-            _container.Verify(c => c.GetBlockBlobReference(It.IsAny<string>()), Times.Exactly(4));
+            _container.Verify(c => c.GetBlobClient(It.IsAny<string>()), Times.Exactly(4));
         }
 
         [Fact]
         public async Task AddBatchAsync_Partial_Last_Batch_Returns_One_Id_Per_Item()
         {
-            _container.Setup(c => c.GetBlockBlobReference(It.IsAny<string>()))
-                .Returns<string>(n => StorageTestHelpers.Blob("container/" + n).Object);
+            _container.Setup(c => c.GetBlobClient(It.IsAny<string>()))
+                .Returns<string>(n => StorageTestHelpers.Blob("" + n).Object);
 
             var ids = await _sut.AddBatchAsync(new[] { "a", "b", "c" }, 2);
 
@@ -327,23 +358,24 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public async Task DeleteAsync_Deletes_Existing_Blob()
         {
-            var blob = StorageTestHelpers.Blob("container/del");
-            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
-            _container.Setup(c => c.GetBlockBlobReference("del")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("del");
+            blob.Setup(b => b.DeleteIfExistsAsync(It.IsAny<DeleteSnapshotsOption>(), null, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(StorageTestHelpers.Resp(true));
+            _container.Setup(c => c.GetBlobClient("del")).Returns(blob.Object);
 
             Assert.True(await _sut.DeleteAsync("del"));
-            blob.Verify(b => b.DeleteAsync(It.IsAny<CancellationToken>()), Times.Once);
+            blob.Verify(b => b.DeleteIfExistsAsync(It.IsAny<DeleteSnapshotsOption>(), null, It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
         public async Task DeleteAsync_Returns_False_When_Blob_Missing()
         {
-            var blob = StorageTestHelpers.Blob("container/gone");
-            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
-            _container.Setup(c => c.GetBlockBlobReference("gone")).Returns(blob.Object);
+            var blob = StorageTestHelpers.Blob("gone");
+            blob.Setup(b => b.DeleteIfExistsAsync(It.IsAny<DeleteSnapshotsOption>(), null, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(StorageTestHelpers.Resp(false));
+            _container.Setup(c => c.GetBlobClient("gone")).Returns(blob.Object);
 
             Assert.False(await _sut.DeleteAsync("gone"));
-            blob.Verify(b => b.DeleteAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -375,16 +407,16 @@ namespace Bet.Extensions.UnitTest.AzureStorage
 
         private void SetupBlobContent(string blobName, string content)
         {
-            var blob = StorageTestHelpers.Blob("container/" + blobName);
-            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
-            blob.Setup(b => b.DownloadToStreamAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            var blob = StorageTestHelpers.Blob("" + blobName);
+            blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(StorageTestHelpers.Resp(true));
+            blob.Setup(b => b.DownloadToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
                 .Callback<Stream, CancellationToken>((s, _) =>
                 {
                     var bytes = Encoding.UTF8.GetBytes(content);
                     s.Write(bytes, 0, bytes.Length);
                 })
-                .Returns(Task.CompletedTask);
-            _container.Setup(c => c.GetBlobReference(blobName)).Returns(blob.Object);
+                .ReturnsAsync(StorageTestHelpers.RawResponse());
+            _container.Setup(c => c.GetBlobClient(blobName)).Returns(blob.Object);
         }
     }
 }

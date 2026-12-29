@@ -212,7 +212,7 @@ namespace Microsoft.Extensions.Configuration
             string sectionName)
             where TOptions : class, new()
         {
-            throw new OptionsValidationException(result.FailureMessage, (typeof(TOptions), sectionName));
+            throw new OptionsValidationException(result.FailureMessage ?? string.Empty, (typeof(TOptions), sectionName));
         }
     }
 }

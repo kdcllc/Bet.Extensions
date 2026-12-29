@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Measures per-library line coverage and enforces thresholds.
 # Usage: build/coverage.sh [--no-threshold] [extra dotnet test args, e.g. --filter ...]
+# Uses the Microsoft Testing Platform coverage extension (coverlet.MTP); no VSTest runsettings.
 # Env: COVERAGE_TOTAL_MIN (default 70), COVERAGE_PACKAGE_MIN (default 50)
 # Exit: 0 pass, 1 threshold failure, 2 build/test failure, 3 no coverage file
 set -euo pipefail
@@ -17,11 +18,15 @@ rm -rf TestResults/coverage
 
 dotnet build Bet.Extensions.sln || exit 2
 
-DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj \
-  --no-build --settings test/coverage.runsettings --collect:"XPlat Code Coverage" \
-  --results-directory TestResults/coverage ${args[@]+"${args[@]}"} || exit 2
+dotnet test --project test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj \
+  --no-build --results-directory TestResults/coverage \
+  --coverlet --coverlet-output-format cobertura \
+  --coverlet-include "[Bet.Extensions*]*" \
+  --coverlet-exclude "[Bet.Extensions.UnitTest]*" --coverlet-exclude "[Bet.Hosting.Sample]*" \
+  --coverlet-exclude-by-attribute GeneratedCodeAttribute --coverlet-exclude-by-attribute ExcludeFromCodeCoverageAttribute \
+  ${args[@]+"${args[@]}"} || exit 2
 
-file="$(python3 -I -c 'import glob,os,sys; fs=glob.glob(sys.argv[1]+"/**/coverage.cobertura.xml",recursive=True); print(max(fs,key=os.path.getmtime) if fs else "")' TestResults/coverage)"
+file="$(python3 -I -c 'import glob,os,sys; fs=glob.glob(sys.argv[1]+"/**/coverage.cobertura*.xml",recursive=True); print(max(fs,key=os.path.getmtime) if fs else "")' TestResults/coverage)"
 if [ -z "$file" ]; then
   echo "No coverage file found" >&2
   exit 3

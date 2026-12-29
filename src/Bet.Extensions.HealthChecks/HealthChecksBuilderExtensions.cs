@@ -49,6 +49,11 @@ namespace Microsoft.Extensions.DependencyInjection
 
                     ServerCertificateCustomValidationCallback = (httpRequestMessage, certificate, cetChain, sslPolicyErrors) =>
                     {
+                        if (certificate == null)
+                        {
+                            throw new InvalidOperationException("The server did not provide a certificate.");
+                        }
+
                         var expirationDate = DateTime.Parse(certificate.GetExpirationDateString());
                         if (expirationDate - DateTime.Today < TimeSpan.FromDays(beforeSslExpriesDays))
                         {
@@ -68,7 +73,7 @@ namespace Microsoft.Extensions.DependencyInjection
                 return handler;
             });
 
-            builder.AddCheck<SslCertificateHealthCheck>(name, failureStatus ?? HealthStatus.Degraded, tags);
+            builder.AddCheck<SslCertificateHealthCheck>(name, failureStatus ?? HealthStatus.Degraded, tags ?? Array.Empty<string>());
             return builder;
         }
 
@@ -86,7 +91,7 @@ namespace Microsoft.Extensions.DependencyInjection
             HealthStatus? failureStatus = null,
             IEnumerable<string>? tags = default)
         {
-            builder.AddCheck<SigtermHealthCheck>(name, failureStatus, tags);
+            builder.AddCheck<SigtermHealthCheck>(name, failureStatus, tags ?? Array.Empty<string>());
 
             return builder;
         }
@@ -117,7 +122,7 @@ namespace Microsoft.Extensions.DependencyInjection
 
             check.Add(uriOptions);
 
-            builder.AddCheck<UriHealthCheck>(name, failureStatus, tags);
+            builder.AddCheck<UriHealthCheck>(name, failureStatus, tags ?? Array.Empty<string>());
 
             return builder;
         }
@@ -148,7 +153,7 @@ namespace Microsoft.Extensions.DependencyInjection
 
             registration(check);
 
-            builder.AddCheck<UriHealthCheck>(name, failureStatus, tags);
+            builder.AddCheck<UriHealthCheck>(name, failureStatus, tags ?? Array.Empty<string>());
 
             return builder;
         }
@@ -170,7 +175,7 @@ namespace Microsoft.Extensions.DependencyInjection
                     long? thresholdInBytes = default)
         {
             // Register a check of type GCInfo.
-            builder.AddCheck<MemoryHealthCheck>(name, failureStatus ?? HealthStatus.Degraded, tags);
+            builder.AddCheck<MemoryHealthCheck>(name, failureStatus ?? HealthStatus.Degraded, tags ?? Array.Empty<string>());
 
             // Configure named options to pass the threshold into the check.
             if (thresholdInBytes.HasValue)
@@ -204,7 +209,7 @@ namespace Microsoft.Extensions.DependencyInjection
                 op.Timeout = options.Timeout;
             });
 
-            builder.AddCheck<PingHealthCheck>(name, failureStatus: null, tags: tags);
+            builder.AddCheck<PingHealthCheck>(name, failureStatus: null, tags: tags ?? Array.Empty<string>());
 
             return builder;
         }

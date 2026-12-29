@@ -30,7 +30,7 @@ namespace Bet.Extensions
                     }
 
                     var ba = new byte[embeddedStream.Length];
-                    embeddedStream.Read(ba, 0, ba.Length);
+                    embeddedStream.ReadExactlyCompat(ba);
                     return ba;
                 }
             }
@@ -72,7 +72,8 @@ namespace Bet.Extensions
 
         public static string GetAsString(Assembly assembly, string resourceFileName)
         {
-            using (var stream = GetAsStream(assembly, resourceFileName))
+            using (var stream = GetAsStream(assembly, resourceFileName)
+                ?? throw new FileNotFoundException($"Embedded resource '{resourceFileName}' was not found in assembly '{assembly.FullName}'.", resourceFileName))
             using (var reader = new StreamReader(stream))
             {
                 var result = reader.ReadToEnd();
@@ -111,9 +112,9 @@ namespace Bet.Extensions
             return fullFilePath;
         }
 
-        private static string FindResourceByFileName(Assembly assembly, string fileName)
+        private static string? FindResourceByFileName(Assembly assembly, string fileName)
         {
-            var result = string.Empty;
+            string? result = string.Empty;
             if (!string.IsNullOrWhiteSpace(fileName))
             {
                 result = Array.Find(assembly.GetManifestResourceNames(), n => n.IndexOf(fileName.Replace("/", "."), StringComparison.CurrentCultureIgnoreCase) >= 0);

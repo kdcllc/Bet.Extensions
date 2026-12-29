@@ -29,7 +29,7 @@ namespace Microsoft.Extensions.Primitives
         /// <param name="callback">The callback to invoke.</param>
         /// <param name="state">State to be passed into the callback.</param>
         /// <returns></returns>
-        public IDisposable RegisterChangeCallback(Action<object> callback, object state)
+        public IDisposable RegisterChangeCallback(Action<object?> callback, object? state)
         {
             return _cts.Token.Register(callback, state);
         }

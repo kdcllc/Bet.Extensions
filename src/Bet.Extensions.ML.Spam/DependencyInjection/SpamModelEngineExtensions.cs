@@ -77,7 +77,7 @@ namespace Microsoft.Extensions.DependencyInjection
                         var trainingPipeLine = dataProcessPipeline.Append(trainer);
 
                         // TRAINER NAME???
-                        return new TrainingPipelineResult(trainingPipeLine, trainer.ToString());
+                        return new TrainingPipelineResult(trainingPipeLine, trainer.ToString() ?? nameof(trainer));
                     };
 
                     options.EvaluateConfigurator = (mlContext, model, trainerName, dataView, trainingPipeLine) =>

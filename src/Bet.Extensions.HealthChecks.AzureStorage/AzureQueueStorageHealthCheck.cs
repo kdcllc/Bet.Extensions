@@ -1,12 +1,12 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Bet.Extensions.AzureStorage;
+using Azure.Storage.Queues;
+
 using Bet.Extensions.AzureStorage.Options;
 
-using Microsoft.Azure.Storage;
-using Microsoft.Azure.Storage.Queue;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -43,17 +43,12 @@ namespace Bet.Extensions.HealthChecks.AzureStorage
 
                 if (queue != null)
                 {
-                    var blobClient = queue.ServiceClient;
-
-                    var serviceProperties = await blobClient.GetServicePropertiesAsync(
-                        new QueueRequestOptions(),
-                        operationContext: null,
-                        cancellationToken: cancellationToken);
+                    await queue.GetPropertiesAsync(cancellationToken);
 
                     return new HealthCheckResult(HealthStatus.Healthy, fullCheckName);
                 }
 
-                return new HealthCheckResult(context.Registration.FailureStatus, $"{checkName} failed to get {nameof(CloudStorageAccount)} instance for Queue: {options?.QueueName}");
+                return new HealthCheckResult(context.Registration.FailureStatus, $"{checkName} failed to get {nameof(QueueClient)} instance for Queue: {options?.QueueName}");
             }
             catch (Exception ex)
             {

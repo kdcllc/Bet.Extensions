@@ -38,7 +38,7 @@ namespace Bet.Extensions.LetsEncrypt.Order.Stores
                 return null;
             }
 
-            var json = await File.ReadAllTextAsync(fullPath, cancellationToken);
+            var json = await FileCompat.ReadAllTextAsync(fullPath, cancellationToken);
 
             return JsonConvert.DeserializeObject<T>(json);
         }
@@ -48,13 +48,13 @@ namespace Bet.Extensions.LetsEncrypt.Order.Stores
             var fullPath = Path.Combine(_options.RootPath, name);
             var directoryPath = Path.GetDirectoryName(fullPath);
 
-            if (!Directory.Exists(directoryPath))
+            if (!string.IsNullOrEmpty(directoryPath) && !Directory.Exists(directoryPath))
             {
                 Directory.CreateDirectory(directoryPath);
             }
 
             var json = JsonConvert.SerializeObject(value, Formatting.Indented);
-            await File.WriteAllTextAsync(fullPath, json, cancellationToken);
+            await FileCompat.WriteAllTextAsync(fullPath, json, cancellationToken);
         }
     }
 }

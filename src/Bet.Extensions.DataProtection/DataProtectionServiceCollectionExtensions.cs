@@ -1,9 +1,10 @@
-﻿using System;
+using System;
+
+using Azure.Extensions.AspNetCore.DataProtection.Keys;
 
 using Bet.Extensions.DataProtection.AzureStorage;
 
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.Azure.KeyVault;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
@@ -43,14 +44,21 @@ namespace Microsoft.Extensions.DependencyInjection
 
         public static IDataProtectionBuilder ProtectKeysWithAzureKeyVault(this IDataProtectionBuilder builder)
         {
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
+
             // not the preferred action here
             var provider = builder.Services.BuildServiceProvider();
             var options = provider.GetRequiredService<IOptions<DataProtectionAzureStorageOptions>>();
 
-#pragma warning disable CA2000 // Dispose objects before losing scope
-            var kvClient = new KeyVaultClient(new KeyVaultClient.AuthenticationCallback(options.Value.TokenProvider.KeyVaultTokenCallback));
-#pragma warning restore CA2000 // Dispose objects before losing scope
-            builder.ProtectKeysWithAzureKeyVault(kvClient, options.Value.KeyVaultKeyId);
+            if (string.IsNullOrEmpty(options.Value.KeyVaultKeyId))
+            {
+                throw new InvalidOperationException($"{nameof(DataProtectionAzureStorageOptions.KeyVaultKeyId)} must be set.");
+            }
+
+            builder.ProtectKeysWithAzureKeyVault(new Uri(options.Value.KeyVaultKeyId), options.Value.Credential);
 
             return builder;
         }

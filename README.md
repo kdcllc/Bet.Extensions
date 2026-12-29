@@ -30,17 +30,9 @@ If you like or are using this project to learn or start your solution, please gi
 4. [`Bet.Extensions.HealthChecks.ML`](./src/Bet.Extensions.HealthChecks.ML/) provides with HealthChecks ML.NET Models.
 5. [`Bet.Extensions.ML.Azure`](./src/Bet.Extensions.ML.Azure/) provides with extensions methods for Azure Blob Storage Model monitoring and reload.
 
-## `DotNetCore` CLI global tools
+## Local development with Azure
 
-1. [AppAuthentication](https://github.com/kdcllc/AppAuthentication) - enables Microsoft Managed Identity (MSI) testing `Azure Key Vault` or `Azure Blob Storage` access from Docker Container in Local development based on token authentication.
-
-```bash
-    # adds local tool manifest file
-    dotnet new tool-manifest
-
-    # install appauthentication local version
-    dotnet tool install appauthentication
-```
+The libraries authenticate through [Azure.Identity](https://learn.microsoft.com/dotnet/api/overview/azure/identity-readme) (`DefaultAzureCredential`). Locally, sign in with `az login`; inside containers, pass `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` (or mount the `az login` session). In Azure, use a managed identity.
 
 ## Generic functionally that extends `Microsoft.Extensions` namespace
 
@@ -49,7 +41,7 @@ If you like or are using this project to learn or start your solution, please gi
 3. [`Bet.Extensions.Logging`](./src/Bet.Extensions.Logging/) - extends shared/common logging functionality.
 4. [`Bet.Extensions.Hosting`](./src/Bet.Extensions.Hosting/) - extends generic functionality for `IHost`.
 5. [`Bet.Extensions.AzureVault`](./src/Bet.Extensions.AzureVault/) - extends Azure Vault functionality.
-6. [`Bet.Extensions.AzureStorage`](./src/Bet.Extensions.AzureStorage/) - extends MSI and regular access to Azure Storage Blob or Queue.
+6. [`Bet.Extensions.AzureStorage`](./src/Bet.Extensions.AzureStorage/) - extends managed identity (`Azure.Identity` `TokenCredential`) and regular access to Azure Storage Blob or Queue.
 7. [`Bet.Extensions.HealthChecks`](./src/Bet.Extensions.HealthChecks/) - extends useful HealChecks for Kubernetes, including `Worker` tcp based healthchecks.
 8. [`Bet.Extensions.HealthChecks.AzureStorage`](./src/Bet.Extensions.HealthChecks.AzureStorage/) - provides with HealthChecks Azure Storage
 9. [`Bet.Extensions.DataProtection`](./src/Bet.Extensions.DataProtection/) - extends `DataProtection` to store encryption keys on Azure Storage Blob.
@@ -66,10 +58,10 @@ All of the sample applications are deployable to local Kubernetes Cluster.
 ```bash
 dotnet restore Bet.Extensions.sln
 dotnet build Bet.Extensions.sln
-DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj
+dotnet test --project test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj
 ```
 
-`DOTNET_ROLL_FORWARD=Major` is only needed when no `net6.0` runtime is installed.
+The libraries build for `netstandard2.0;net10.0`, and the .NET 10 SDK is pinned in `global.json`. Tests use xUnit v3 on the Microsoft Testing Platform, which `global.json` selects as the `dotnet test` runner, so no runsettings file or roll-forward setting is needed.
 
 The tests are offline: Azure services are mocked, and the 3 tests tagged `Integration` are skipped.
 
@@ -90,7 +82,7 @@ bash build/coverage.sh --filter "FullyQualifiedName~Options"   # extra args go t
 This repo uses a SimplyAgile release model with [GitVersion](https://gitversion.net/) (`GitVersion.yml`, GitHubFlow):
 
 - `master` is the only long-lived branch. Work happens on short-lived `feat/*`, `feature/*` or `fix/*` branches merged by pull request.
-- `.github/workflows/pr.yml` builds, tests and packs every pull request into `master`, and fails when `src/` or `build/` changes without a `CHANGELOG.md` entry (label the PR `skip-changelog` to bypass).
+- CI runs on GitHub Actions. `.github/workflows/pr.yml` builds, tests and packs every pull request into `master`, and fails when `src/` or `build/` changes without a `CHANGELOG.md` entry (label the PR `skip-changelog` to bypass).
 - `.github/workflows/publish.yml` computes the version with GitVersion, builds, tests, packs, publishes to NuGet with [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), and creates the GitHub Release (tag = version) with notes from `CHANGELOG.md`:
   - **Stable:** runs automatically on every push to `master` (a merged pull request) that touches `src/`, `build/`, `Directory.Build.*` or `GitVersion.yml`, for example `4.1.0`. You can also run it by hand on `master`.
   - **Preview:** runs only by hand. Open Actions > Publish CI/CD > Run workflow and pick a `feat/*`, `feature/*` or `fix/*` branch. It publishes a prerelease such as `4.2.0-my-branch.3` to NuGet and as a GitHub prerelease. Each new commit on the branch gives the next number. Runs on other branches fail.

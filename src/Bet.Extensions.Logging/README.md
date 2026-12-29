@@ -35,11 +35,23 @@ Sometimes we need to have tracing information enable to see where the configurat
           }
 ```
 
-In order for this library to work with Microsoft ApplicationInsights please register the workers within DI:
+`DebugConfigurations()` prints every configuration key and masks all values as `***`.
+
+### OpenTelemetry / Azure Monitor
+
+The Application Insights and Azure Log Analytics Serilog sinks were removed. Use the options-driven OpenTelemetry sink:
 
 ```csharp
-            .ConfigureServices(services =>
-                {
-                    services.AddApplicationInsightsTelemetryWorkerService();
-                })
+    new LoggerConfiguration().AddOpenTelemetry(configuration);
 ```
+
+```json
+{
+  "OpenTelemetry": {
+    "ConnectionString": "InstrumentationKey=...;IngestionEndpoint=...",
+    "OtlpEndpoint": "http://localhost:4317"
+  }
+}
+```
+
+Both settings are optional; when neither is set the call is a no-op.

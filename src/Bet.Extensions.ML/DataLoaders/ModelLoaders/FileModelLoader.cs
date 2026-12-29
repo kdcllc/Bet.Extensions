@@ -90,7 +90,7 @@ namespace Bet.Extensions.ML.DataLoaders.ModelLoaders
                 var fileLocation = FileHelper.GetAbsolutePath(Options.ModelFileName);
                 var fileDirectory = Path.GetDirectoryName(fileLocation);
 
-                _watcher = new FileSystemWatcher(fileDirectory, Options.ModelFileName);
+                _watcher = new FileSystemWatcher(fileDirectory!, Options.ModelFileName);
                 _watcher.EnableRaisingEvents = true;
                 _watcher.NotifyFilter = NotifyFilters.LastWrite;
                 _watcher.Changed += WatcherChanged;

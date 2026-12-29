@@ -9,7 +9,7 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build",
-            "program": "${workspaceFolder}/src/Bet.Hosting.Sample/bin/Debug/netcoreapp3.1/Bet.Extensions.Sample.dll",
+            "program": "${workspaceFolder}/src/Bet.Hosting.Sample/bin/Debug/net10.0/Bet.Extensions.Sample.dll",
             "args": [],
             "cwd": "${workspaceFolder}/src/Bet.Hosting.Sample/",
             "console": "internalConsole",

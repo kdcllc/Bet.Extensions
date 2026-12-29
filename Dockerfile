@@ -10,12 +10,14 @@
 #               2. docker cp bet.nuget.build:/app/nugets ${PWD}/packages
 #------------------------------------------------------------------------------------------------------------------------
 
-FROM kdcllc/dotnet-sdk:6.0-focal as builder
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS builder
 
-ARG VERSION
+ARG VERSION=5.0.0
+ARG NUGET_RESTORE="-v=m"
 WORKDIR /app
 
-COPY ./img ./img
-COPY .git ./.git
+COPY . .
 
-RUN dotnet pack Bet.Extensions.sln -c Release -p:Version=${VERSION} --no-build -o /app/nugets
+RUN dotnet restore Bet.Extensions.sln ${NUGET_RESTORE} \
+ && dotnet build Bet.Extensions.sln -c Release --no-restore -p:Version=${VERSION} \
+ && dotnet pack Bet.Extensions.sln -c Release --no-build -p:Version=${VERSION} -o /app/nugets

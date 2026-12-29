@@ -104,8 +104,8 @@ namespace Bet.Extensions.ML
 
                 if (blob != null)
                 {
-                    await blob.FetchAttributesAsync();
-                    etag = blob.Properties.ETag;
+                    var properties = await blob.GetPropertiesAsync(cancellationToken: cancellation.Token);
+                    etag = properties.Value.ETag.ToString();
                 }
 
                 if (_eTag != etag)
@@ -130,7 +130,7 @@ namespace Bet.Extensions.ML
             }
             catch (Exception ex)
             {
-                _logger.LogError("Azure Storage Model Loader failed", ex);
+                _logger.LogError(ex, "Azure Storage Model Loader failed");
             }
             finally
             {

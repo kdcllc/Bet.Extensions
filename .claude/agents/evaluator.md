@@ -95,8 +95,8 @@ On **task evaluation**, re-run at least one recorded regression proof per task w
 ## Auto-fail triggers (instant REJECT or NEEDS FIXES, regardless of everything else)
 
 - Re-implemented a helper that `Bet.Extensions` or `Bet.Extensions.Options` already provides (DI factory, options validation, embedded resources, logging setup)
-- PackageReference with an inline `Version` instead of an `Update` entry in build/dependencies.props
-- Raised a library's TargetFramework above netstandard2.0/2.1, or dropped a target, without the goal asking for it
+- PackageReference with an inline `Version` instead of a `PackageVersion` entry in Directory.Packages.props
+- Changed a library's TargetFrameworks (netstandard2.0;net10.0), or dropped a target, without the goal asking for it
 - Secrets, connection strings, Key Vault URLs or MSI secrets in code, appsettings, or test fixtures
 - Tests that assert nothing (no meaningful assertions, or mock the unit under test)
 - Live calls to Azure (Key Vault, App Configuration, Storage) or the network from tests

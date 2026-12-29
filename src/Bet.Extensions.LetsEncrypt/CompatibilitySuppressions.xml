@@ -1,0 +1,25 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Bet.Extensions.LetsEncrypt.AcmeChallenges.AzureDnsChallenge.DnsAuthorizationAsync(System.String,System.String,Bet.Extensions.LetsEncrypt.Order.AcmeChallengeResponse)</Target>
+    <Left>lib/netstandard2.1/Bet.Extensions.LetsEncrypt.dll</Left>
+    <Right>lib/netstandard2.0/Bet.Extensions.LetsEncrypt.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Bet.Extensions.LetsEncrypt.AcmeChallenges.AzureDnsChallenge.DnsPreconditionAsync(System.String,System.Collections.Generic.IEnumerable{System.String})</Target>
+    <Left>lib/netstandard2.1/Bet.Extensions.LetsEncrypt.dll</Left>
+    <Right>lib/netstandard2.0/Bet.Extensions.LetsEncrypt.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0008</DiagnosticId>
+    <Target>T:Bet.Extensions.LetsEncrypt.Order.KeyAlgorithm</Target>
+    <Left>lib/netstandard2.1/Bet.Extensions.LetsEncrypt.dll</Left>
+    <Right>lib/netstandard2.0/Bet.Extensions.LetsEncrypt.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

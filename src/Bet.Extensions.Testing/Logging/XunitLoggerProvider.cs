@@ -1,8 +1,8 @@
-﻿using System;
+using System;
 
 using Microsoft.Extensions.Logging;
 
-using Xunit.Abstractions;
+using Xunit;
 
 namespace Bet.Extensions.Testing.Logging
 {

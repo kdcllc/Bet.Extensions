@@ -1,4 +1,8 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using System;
+using System.Linq;
+using System.Text;
+
+using Microsoft.Extensions.Logging;
 
 using Serilog;
 
@@ -7,7 +11,28 @@ namespace Microsoft.Extensions.Configuration
     public static class ConfigurationLoggingDebugExtensions
     {
         /// <summary>
-        /// Displays all of the application configurations based on the Configuration Provider.
+        /// Builds a listing of every configuration key. Values are never included; they are masked as <c>***</c>.
+        /// </summary>
+        /// <param name="config">The configuration.</param>
+        /// <returns>One <c>key=***</c> line per configuration key.</returns>
+        public static string GetMaskedDebugView(this IConfiguration config)
+        {
+            if (config == null)
+            {
+                throw new ArgumentNullException(nameof(config));
+            }
+
+            var sb = new StringBuilder();
+            foreach (var key in config.AsEnumerable().Select(x => x.Key).OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+            {
+                sb.Append(key).AppendLine("=***");
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Displays all of the application configuration keys (values are masked) based on the Configuration Provider.
         /// </summary>
         /// <param name="config"></param>
         public static void DebugConfigurations(this IConfigurationRoot config)
@@ -15,13 +40,13 @@ namespace Microsoft.Extensions.Configuration
             using (var logFactory = GetLoggerFactory())
             {
                 var logger = logFactory.CreateLogger("Program");
-                var allConfigurations = config.GetDebugView();
-                logger.LogDebug(allConfigurations);
+                var allConfigurations = config.GetMaskedDebugView();
+                logger.LogDebug("{Configuration}", allConfigurations);
             }
         }
 
         /// <summary>
-        /// Displays all of the application configurations based on the Configuration Provider.
+        /// Displays all of the application configuration keys (values are masked) based on the Configuration Provider.
         /// </summary>
         /// <param name="config"></param>
         public static void DebugConfigurationsWithSerilog(this IConfigurationRoot config)
@@ -32,8 +57,8 @@ namespace Microsoft.Extensions.Configuration
                                               .WriteTo.Console()
                                               .CreateLogger();
 
-            var allConfigurations = config.GetDebugView();
-            logger.Debug(allConfigurations);
+            var allConfigurations = config.GetMaskedDebugView();
+            logger.Debug("{Configuration}", allConfigurations);
         }
 
         /// <summary>

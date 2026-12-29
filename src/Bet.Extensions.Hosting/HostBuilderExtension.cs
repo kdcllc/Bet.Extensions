@@ -47,9 +47,10 @@ namespace Microsoft.Extensions.Hosting
 
                 if (optionValidationFilter == null)
                 {
-                    optionValidationFilter = new OptionsValidationHostStartupFilter();
-                    services.TryAddSingleton(optionValidationFilter as IValidationFilter);
-                    services.TryAddSingleton(optionValidationFilter as IHostStartupFilter);
+                    var startupFilter = new OptionsValidationHostStartupFilter();
+                    optionValidationFilter = startupFilter;
+                    services.TryAddSingleton<IValidationFilter>(startupFilter);
+                    services.TryAddSingleton<IHostStartupFilter>(startupFilter);
                 }
             });
 

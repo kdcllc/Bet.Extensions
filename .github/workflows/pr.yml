@@ -18,12 +18,10 @@ jobs:
         with:
           fetch-depth: 0 # full history for the changelog diff
 
-      # net6.0 runtime for the tests; the newest SDK listed builds the solution.
+      # .NET 10 SDK builds the solution and runs the tests (xUnit v3 on Microsoft Testing Platform, see global.json).
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: |
-            6.0.x
-            8.0.x
+          dotnet-version: 10.0.x
 
       - name: Require CHANGELOG update
         if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}

@@ -17,6 +17,12 @@ namespace Bet.Extensions.UnitTest.Core
         private static string Key => ResourceName.Substring(ResourceName.LastIndexOf('/') + 1);
 
         [Fact]
+        public void GetAsString_Throws_FileNotFound_When_Resource_Missing()
+        {
+            Assert.Throws<FileNotFoundException>(() => EmbeddedResource.GetAsString(Asm, "no-such-resource.xyz"));
+        }
+
+        [Fact]
         public void GetAsStream_Finds_Resource_By_Partial_Name_Case_Insensitive()
         {
             using var stream = EmbeddedResource.GetAsStream(Asm, Key.ToUpperInvariant());
@@ -39,7 +45,7 @@ namespace Bet.Extensions.UnitTest.Core
         [InlineData("")]
         [InlineData("   ")]
         [InlineData(null)]
-        public void Missing_Resource_Returns_Null(string name)
+        public void Missing_Resource_Returns_Null(string? name)
         {
             Assert.Null(EmbeddedResource.GetAsStream(Asm, name));
             Assert.Null(EmbeddedResource.GetAsByteArray(Asm, name));

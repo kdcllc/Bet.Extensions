@@ -1,13 +1,16 @@
 replicaCount: 1
 
-# local development msi token to be passed
+# local development service principal passed to Azure.Identity
 local:
   enabled: true
   env:
-    - name: MSI_ENDPOINT
-      value: http://host.docker.internal:5050/oauth2/token
-    - name: MSI_SECRET
-      value: 1c791bd8-94e7-468f-97f3-4b46a1d0aea5
+    # Azure.Identity EnvironmentCredential; supply real values from a secret, never commit them.
+    - name: AZURE_TENANT_ID
+      value: ""
+    - name: AZURE_CLIENT_ID
+      value: ""
+    - name: AZURE_CLIENT_SECRET
+      value: ""
 
 image:
   repository: kdcllc/bet

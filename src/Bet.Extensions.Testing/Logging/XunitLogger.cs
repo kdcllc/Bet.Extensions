@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Text;
+
 using Microsoft.Extensions.Logging;
 
-using Xunit.Abstractions;
+using Xunit;
 
 namespace Bet.Extensions.Testing.Logging
 {
@@ -24,7 +25,7 @@ namespace Bet.Extensions.Testing.Logging
         }
 
         public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             if (!IsEnabled(logLevel))
             {
@@ -38,7 +39,7 @@ namespace Bet.Extensions.Testing.Logging
 
             var firstLinePrefix = $"| [{timestamp}] {_category} {logLevel}: ";
             var lines = formatter(state, exception).Split(NewLineChars, StringSplitOptions.RemoveEmptyEntries);
-            messageBuilder.AppendLine(firstLinePrefix + lines.FirstOrDefault() ?? string.Empty);
+            messageBuilder.AppendLine(firstLinePrefix + (lines.FirstOrDefault() ?? string.Empty));
 
             var additionalLinePrefix = "|" + new string(' ', firstLinePrefix.Length - 1);
             foreach (var line in lines.Skip(1))
@@ -81,7 +82,8 @@ namespace Bet.Extensions.Testing.Logging
             return logLevel >= _minLogLevel;
         }
 
-        public IDisposable BeginScope<TState>(TState state)
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
         {
             return new NullScope();
         }

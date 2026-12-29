@@ -1,36 +1,42 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.Linq;
+using System.Threading.Tasks;
 
-using Bet.Extensions.Options;
+using Azure.Core;
+using Azure.Extensions.AspNetCore.Configuration.Secrets;
+using Azure.Identity;
+using Azure.Security.KeyVault.Secrets;
+
 using Bet.Extensions;
 using Bet.Extensions.AzureVault;
-
-using Microsoft.Azure.KeyVault;
-using Microsoft.Azure.Services.AppAuthentication;
-using Microsoft.Extensions.Configuration.AzureKeyVault;
+using Bet.Extensions.Options;
 
 using Polly;
+using Polly.Retry;
 
 namespace Microsoft.Extensions.Configuration
 {
     /// <summary>
-    /// Known issues with running inside Docker container.
-    /// https://github.com/MicrosoftDocs/azure-docs/blob/master/articles/key-vault/service-to-service-authentication.md
-    /// https://rahulpnath.com/blog/authenticating-with-azure-key-vault-using-managed-service-identity/
-    /// AzureServicesAuthConnectionString=RunAs=App;AppId=AppId;TenantId=TenantId;AppKey=Secret.
+    /// Adds Azure Key Vault configuration sources. Authentication uses <see cref="DefaultAzureCredential"/>,
+    /// a user assigned managed identity (when only the client id is configured) or a client secret.
     /// </summary>
     public static class AzureVaultKeyBuilder
     {
-        /// <summary>
-        /// Test seam. When set it creates the Key Vault client instead of the AzureServiceTokenProvider.
-        /// </summary>
-        internal static Func<KeyVaultClient>? KeyVaultClientFactory { get; set; }
+        private const string SourceTypeName = "AzureKeyVaultConfigurationSource";
 
         /// <summary>
-        /// Adds Azure Key Vault with VS.NET authentication in the Development and MSI in production.
-        /// If MSI authentication fails it falls back to Client Id and Secret pair if specified in the configuration.
-        /// If needed use AppAuthentication global cli tool for Docker MSI authentication.
+        /// Test seam. When set it creates the <see cref="SecretClient"/> instead of the default factory.
+        /// </summary>
+        internal static Func<Uri, TokenCredential, SecretClient>? SecretClientFactory { get; set; }
+
+        /// <summary>
+        /// Test seam. Computes the delay before retry attempt n (0-based). The default is 3^(n+1) seconds.
+        /// </summary>
+        internal static Func<int, TimeSpan> RetryDelay { get; set; } = attempt => TimeSpan.FromSeconds(Math.Pow(3, attempt + 1));
+
+        /// <summary>
+        /// Adds Azure Key Vault with developer tooling authentication in the Development and managed identity in production.
+        /// If that authentication fails it falls back to the Client Id, Client Secret and Tenant Id if specified in the configuration.
         /// </summary>
         /// <param name="builder">The <see cref="IConfigurationBuilder"/> builder.</param>
         /// <param name="hostingEnviromentName">The name of the environment retrieved from the Hosting Provider.</param>
@@ -39,7 +45,7 @@ namespace Microsoft.Extensions.Configuration
         /// <param name="sectionName">The name of the Azure Key Vault Configuration Section. The default is 'AzureVault'.</param>
         /// <param name="reloadInterval">The reload interval for the Azure Key Vault.</param>
         /// <param name="enviroments">The conversion for HostEnvironment:Prefix. The default is null.</param>
-        /// <returns></returns>
+        /// <returns>The built configuration.</returns>
         public static IConfigurationRoot AddAzureKeyVault(
             this IConfigurationBuilder builder,
             string hostingEnviromentName,
@@ -49,111 +55,64 @@ namespace Microsoft.Extensions.Configuration
             TimeSpan? reloadInterval = null,
             Environments? enviroments = null)
         {
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
+
+            if (usePrefix && hostingEnviromentName == null)
+            {
+                throw new ArgumentNullException(nameof(hostingEnviromentName));
+            }
+
             var config = builder.Build();
             var options = config.Bind<AzureVaultOptions>(sectionName);
             enviroments ??= new Environments();
 
-            var prefix = string.Empty;
+            string? prefix = string.Empty;
             if (usePrefix)
             {
-                enviroments.TryGetValue(hostingEnviromentName, out prefix);
+                enviroments.TryGetValue(hostingEnviromentName!, out prefix);
             }
 
             if (!string.IsNullOrWhiteSpace(options?.BaseUrl))
             {
                 try
                 {
-                    var factory = KeyVaultClientFactory;
-                    var policy = Policy
-                        .Handle<AzureServiceTokenProviderException>()
-                        .WaitAndRetry(tokenAuthRetry, retryAttempt => TimeSpan.FromSeconds(Math.Pow(3, retryAttempt)));
+                    var baseUri = new Uri(options!.BaseUrl!);
+                    var credential = CreateCredential(options, preferClientSecret: false);
+                    var pipeline = CreateRetryPipeline(tokenAuthRetry);
 
-                    var azureServiceTokenProvider = factory == null ? new AzureServiceTokenProvider() : null;
-
-                    KeyVaultClient Kv() => factory != null
-                        ? factory()
-                        : new KeyVaultClient(new KeyVaultClient.AuthenticationCallback(azureServiceTokenProvider!.KeyVaultTokenCallback));
-
-                    var keyVaultClient = policy.Execute(Kv);
-
-                    // load values that are not specific to the environment.
-                    builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(options?.BaseUrl)
+                    return pipeline.Execute(() =>
                     {
-                        Client = keyVaultClient,
-                        Manager = new PrefixExcludingKeyVaultSecretManager(enviroments),
-                        ReloadInterval = reloadInterval
+                        RemoveVaultSources(builder);
+                        AddSources(builder, baseUri, credential, prefix, enviroments, reloadInterval, useDefaultWhenNoPrefix: true);
+                        return builder.Build();
                     });
-
-                    if (!string.IsNullOrEmpty(prefix))
-                    {
-                        builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(options?.BaseUrl)
-                        {
-                            Client = keyVaultClient,
-                            Manager = new PrefixKeyVaultSecretManager(prefix),
-                            ReloadInterval = reloadInterval,
-                        });
-                    }
-                    else
-                    {
-                        builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(options?.BaseUrl)
-                        {
-                            Client = keyVaultClient,
-                            Manager = new DefaultKeyVaultSecretManager(),
-                            ReloadInterval = reloadInterval,
-                        });
-                    }
-
-                    return builder.Build();
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    var list = builder.Sources.ToList();
-                    var found = list.Where(x => x.GetType().FullName.Contains("AzureKeyVaultConfigurationSource"));
-                    if (found != null)
-                    {
-                        foreach (var item in found)
-                        {
-                            builder.Sources.Remove(item);
-                        }
-                    }
+                    RemoveVaultSources(builder);
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(options?.ClientId)
-                && !string.IsNullOrWhiteSpace(options?.ClientSecret))
+            if (options != null
+                && !string.IsNullOrWhiteSpace(options.BaseUrl)
+                && !string.IsNullOrWhiteSpace(options.ClientId)
+                && !string.IsNullOrWhiteSpace(options.ClientSecret)
+                && !string.IsNullOrWhiteSpace(options.TenantId)
+                && Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var fallbackUri))
             {
-                var secret = options?.ClientSecret?.FromBase64String();
+                var credential = CreateCredential(options, preferClientSecret: true);
 
-                // load values that are not specific to the environment.
-                builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(options?.BaseUrl, options?.ClientId, secret)
-                {
-                    Manager = new PrefixExcludingKeyVaultSecretManager(enviroments),
-                    ReloadInterval = reloadInterval
-                });
-
-                if (!string.IsNullOrEmpty(prefix))
-                {
-                    builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(options?.BaseUrl, options?.ClientId, secret)
-                    {
-                        Manager = new PrefixKeyVaultSecretManager(prefix),
-                        ReloadInterval = reloadInterval
-                    });
-                }
-                else
-                {
-                    builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(options?.BaseUrl, options?.ClientId, secret)
-                    {
-                        Manager = new DefaultKeyVaultSecretManager(),
-                        ReloadInterval = reloadInterval
-                    });
-                }
+                AddSources(builder, fallbackUri, credential, prefix, enviroments, reloadInterval, useDefaultWhenNoPrefix: true);
             }
 
             return builder.Build();
         }
 
         /// <summary>
-        /// Adds Azure Key Vaults with VS.NET or MSI authentication only.
+        /// Adds Azure Key Vaults with developer tooling or managed identity authentication only.
         /// </summary>
         /// <param name="builder">The <see cref="IConfigurationBuilder"/> configuration builder instance.</param>
         /// <param name="keyVaultEndpoints">The default Azure Key Vaults values separated by ';'.</param>
@@ -161,7 +120,7 @@ namespace Microsoft.Extensions.Configuration
         /// <param name="hostingEnviromentName">The hosting environment that is matched to 'dev, stage or prod'.</param>
         /// <param name="reloadInterval">The reload interval for the Azure Key Vault.</param>
         /// <param name="enviroments">The conversion for HostEnvironment:Prefix. The default is null.</param>
-        /// <returns></returns>
+        /// <returns>The built configuration.</returns>
         public static IConfigurationRoot AddAzureKeyVaults(
             this IConfigurationBuilder builder,
             string keyVaultEndpoints,
@@ -170,52 +129,119 @@ namespace Microsoft.Extensions.Configuration
             TimeSpan? reloadInterval = null,
             Environments? enviroments = null)
         {
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
+
             if (!string.IsNullOrEmpty(keyVaultEndpoints))
             {
                 enviroments ??= new Environments();
 
-                var prefix = string.Empty;
+                string? prefix = string.Empty;
                 if (usePrefix && hostingEnviromentName != null)
                 {
                     enviroments.TryGetValue(hostingEnviromentName, out prefix);
                 }
 
-                var factory = KeyVaultClientFactory;
-#pragma warning disable CA2000 // Dispose objects before losing scope
-                KeyVaultClient keyVaultClient;
-                if (factory != null)
-                {
-                    keyVaultClient = factory();
-                }
-                else
-                {
-                    var azureServiceTokenProvider = new AzureServiceTokenProvider();
-                    keyVaultClient = new KeyVaultClient(new KeyVaultClient.AuthenticationCallback(azureServiceTokenProvider.KeyVaultTokenCallback));
-                }
-#pragma warning restore CA2000 // Dispose objects before losing scope
+                var credential = new DefaultAzureCredential();
 
                 foreach (var splitEndpoint in keyVaultEndpoints.Split(';'))
                 {
-                    builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(splitEndpoint)
-                    {
-                        Client = keyVaultClient,
-                        Manager = new PrefixExcludingKeyVaultSecretManager(enviroments),
-                        ReloadInterval = reloadInterval
-                    });
-
-                    if (!string.IsNullOrEmpty(prefix))
-                    {
-                        builder.AddAzureKeyVault(new AzureKeyVaultConfigurationOptions(splitEndpoint)
-                        {
-                            Client = keyVaultClient,
-                            Manager = new PrefixKeyVaultSecretManager(prefix),
-                            ReloadInterval = reloadInterval
-                        });
-                    }
+                    AddSources(builder, new Uri(splitEndpoint), credential, prefix, enviroments, reloadInterval, useDefaultWhenNoPrefix: false);
                 }
             }
 
             return builder.Build();
+        }
+
+        internal static TokenCredential CreateCredential(AzureVaultOptions options, bool preferClientSecret)
+        {
+            var hasId = !string.IsNullOrWhiteSpace(options.ClientId);
+
+            if (preferClientSecret
+                && hasId
+                && !string.IsNullOrWhiteSpace(options.ClientSecret)
+                && !string.IsNullOrWhiteSpace(options.TenantId))
+            {
+                return new ClientSecretCredential(options.TenantId, options.ClientId, options.ClientSecret!.FromBase64String());
+            }
+
+            if (hasId && string.IsNullOrWhiteSpace(options.ClientSecret))
+            {
+                return new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(options.ClientId));
+            }
+
+            return new DefaultAzureCredential();
+        }
+
+        private static void AddSources(
+            IConfigurationBuilder builder,
+            Uri vaultUri,
+            TokenCredential credential,
+            string? prefix,
+            Environments enviroments,
+            TimeSpan? reloadInterval,
+            bool useDefaultWhenNoPrefix)
+        {
+            var client = SecretClientFactory != null
+                ? SecretClientFactory(vaultUri, credential)
+                : new SecretClient(vaultUri, credential);
+
+            // load values that are not specific to the environment.
+            builder.AddAzureKeyVault(client, new AzureKeyVaultConfigurationOptions
+            {
+                Manager = new PrefixExcludingKeyVaultSecretManager(enviroments),
+                ReloadInterval = reloadInterval
+            });
+
+            if (!string.IsNullOrEmpty(prefix))
+            {
+                builder.AddAzureKeyVault(client, new AzureKeyVaultConfigurationOptions
+                {
+                    Manager = new PrefixKeyVaultSecretManager(prefix!),
+                    ReloadInterval = reloadInterval
+                });
+            }
+            else if (useDefaultWhenNoPrefix)
+            {
+                builder.AddAzureKeyVault(client, new AzureKeyVaultConfigurationOptions
+                {
+                    Manager = new KeyVaultSecretManager(),
+                    ReloadInterval = reloadInterval
+                });
+            }
+        }
+
+        private static ResiliencePipeline<IConfigurationRoot> CreateRetryPipeline(int retries)
+        {
+            if (retries <= 0)
+            {
+                return ResiliencePipeline<IConfigurationRoot>.Empty;
+            }
+
+            return new ResiliencePipelineBuilder<IConfigurationRoot>()
+                .AddRetry(new RetryStrategyOptions<IConfigurationRoot>
+                {
+                    MaxRetryAttempts = retries,
+
+                    // CredentialUnavailableException derives from AuthenticationFailedException.
+                    ShouldHandle = new PredicateBuilder<IConfigurationRoot>().Handle<AuthenticationFailedException>(),
+                    DelayGenerator = args => new ValueTask<TimeSpan?>(RetryDelay(args.AttemptNumber))
+                })
+                .Build();
+        }
+
+        private static void RemoveVaultSources(IConfigurationBuilder builder)
+        {
+            var found = builder.Sources
+                .Where(x => x.GetType().FullName!.Contains(SourceTypeName))
+                .ToList();
+
+            foreach (var item in found)
+            {
+                builder.Sources.Remove(item);
+            }
         }
     }
 }

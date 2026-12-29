@@ -129,6 +129,61 @@ namespace Bet.Extensions.UnitTest.DataProtection
             Assert.Throws<ArgumentException>(() => setup.PostConfigure(null, new KeyManagementOptions()));
         }
 
+        [Fact]
+        public void Ctor_Should_Throw_On_Null_Options()
+        {
+            var ex = Assert.Throws<ArgumentNullException>(
+                () => new KeyManagementOptionsSetup(null!, NullLogger<KeyManagementOptionsSetup>.Instance));
+
+            Assert.Equal("dataProtectionOptions", ex.ParamName);
+        }
+
+        [Fact]
+        public void ProtectKeysWithAzureKeyVault_Should_Throw_On_Null_Builder()
+        {
+            Assert.Throws<ArgumentNullException>(
+                () => ((Microsoft.AspNetCore.DataProtection.IDataProtectionBuilder)null!).ProtectKeysWithAzureKeyVault());
+        }
+
+        [Fact]
+        public void ProtectKeysWithAzureKeyVault_Should_Configure_XmlEncryptor()
+        {
+            var services = new ServiceCollection();
+            var builder = services.AddDataProtection();
+            services.Configure<DataProtectionAzureStorageOptions>(o => o.KeyVaultKeyId = "https://vault.example.invalid/keys/k/1");
+
+            builder.ProtectKeysWithAzureKeyVault();
+
+            using var sp = services.BuildServiceProvider();
+            Assert.NotNull(sp.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlEncryptor);
+        }
+
+        [Fact]
+        public void ProtectKeysWithAzureKeyVault_Should_Throw_On_Empty_KeyId()
+        {
+            var services = new ServiceCollection();
+            var builder = services.AddDataProtection();
+            services.Configure<DataProtectionAzureStorageOptions>(o => { });
+
+            Assert.Throws<InvalidOperationException>(() => builder.ProtectKeysWithAzureKeyVault());
+        }
+
+        [Fact]
+        public void PostConfigure_Should_Set_XmlRepository_Offline()
+        {
+            var handler = new Closer.DataProtectionStorageAccountTests.StubHandler();
+            var o = new DataProtectionAzureStorageOptions { Name = "acct", Token = "sv=1&sig=a", ContainerName = "c", KeyBlobName = "b" };
+            typeof(DataProtectionAzureStorageOptions).GetProperty("ClientOptions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .SetValue(o, Closer.DataProtectionStorageAccountTests.Options(handler));
+            var setup = new KeyManagementOptionsSetup(Microsoft.Extensions.Options.Options.Create(o), NullLogger<KeyManagementOptionsSetup>.Instance);
+            var kmo = new KeyManagementOptions();
+
+            setup.PostConfigure(null, kmo);
+
+            Assert.NotNull(kmo.XmlRepository);
+            Assert.Contains(handler.Requests, r => r.Method == System.Net.Http.HttpMethod.Put);
+        }
+
         private static IConfiguration Config(Dictionary<string, string> values)
             => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }

@@ -51,12 +51,10 @@ jobs:
         with:
           fetch-depth: 0 # GitVersion needs all history and tags
 
-      # net6.0 runtime for the tests; .NET 8 for the newest SDK and GitVersion.
+      # .NET 10 SDK builds and tests (Microsoft Testing Platform, see global.json); the GitVersion setup action installs its own tool.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: |
-            6.0.x
-            8.0.x
+          dotnet-version: 10.0.x
 
       # https://github.com/GitTools/actions/blob/main/docs/examples/github/gitversion/setup.md
       - name: Install GitVersion

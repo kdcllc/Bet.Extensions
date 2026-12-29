@@ -29,7 +29,7 @@ namespace Microsoft.Extensions.Configuration
                     if (!string.IsNullOrEmpty(envSectionName))
                     {
                         env.Clear();
-                        configuration.Bind(envSectionName, env);
+                        configuration.Bind(envSectionName!, env);
                     }
 
                     // create connection options
@@ -47,7 +47,9 @@ namespace Microsoft.Extensions.Configuration
                     // configure features
                     options.UseFeatureFlags(fo =>
                     {
-                        fo.CacheExpirationInterval = featuresOptions.CacheExpirationInterval;
+#pragma warning disable CS0618 // bound from configuration; the property is the settings carrier
+                        fo.SetRefreshInterval(featuresOptions.CacheExpirationInterval);
+#pragma warning restore CS0618
                         if (!string.IsNullOrEmpty(featuresOptions.Label))
                         {
                             fo.Label = env[featuresOptions.Label];
@@ -83,7 +85,7 @@ namespace Microsoft.Extensions.Configuration
                         {
                             refresh.Register(section, refreshAll: true);
                             refresh.Register(section, env[currentEnvironment], refreshAll: true);
-                            refresh.SetCacheExpiration(filtersOptions.CacheExpirationTime);
+                            refresh.SetRefreshInterval(filtersOptions.CacheExpirationTime);
                         });
                     }
                 },

@@ -1,4 +1,5 @@
-﻿using System.Collections.Concurrent;
+﻿using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -58,7 +59,8 @@ namespace Bet.Extensions.ML.DataLoaders
 
                 using (var reader = new StreamReader(stream, Encoding.UTF8, true, 1024, leaveOpen: true))
                 {
-                    var obj = JsonConvert.DeserializeObject<TResult>(reader.ReadToEnd());
+                    var obj = JsonConvert.DeserializeObject<TResult>(reader.ReadToEnd())
+                        ?? throw new InvalidOperationException("Deserialized result was null.");
 
                     return Task.FromResult(obj);
                 }

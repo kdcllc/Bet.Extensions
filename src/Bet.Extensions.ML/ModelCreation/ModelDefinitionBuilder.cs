@@ -202,7 +202,6 @@ namespace Bet.Extensions.ML.ModelCreation
             return stream;
         }
 
-#nullable disable
 #pragma warning disable SA1201 // Elements should appear in the correct order
         internal static class Log
         {
@@ -213,17 +212,17 @@ namespace Bet.Extensions.ML.ModelCreation
                 public static readonly EventId EndWithRecordCountProcess = new EventId(102, nameof(EndWithRecordCountProcess));
             }
 
-            private static readonly Action<ILogger, string, string, Exception> _startProcess = LoggerMessage.Define<string, string>(
+            private static readonly Action<ILogger, string, string, Exception?> _startProcess = LoggerMessage.Define<string, string>(
                 LogLevel.Debug,
                 EventIds.StartProcess,
                 "[{methodName}][Started] Model: {modelName};");
 
-            private static readonly Action<ILogger, string, string, double, Exception> _endProcess = LoggerMessage.Define<string, string, double>(
+            private static readonly Action<ILogger, string, string, double, Exception?> _endProcess = LoggerMessage.Define<string, string, double>(
                 LogLevel.Debug,
                 EventIds.EndProcess,
                 "[{methodName}][Ended] Model: {modelName}; elapsed time: {elapsed}ms");
 
-            private static readonly Action<ILogger, string, string, long, double, Exception> _endWithRecordCountProcess = LoggerMessage.Define<string, string, long, double>(
+            private static readonly Action<ILogger, string, string, long, double, Exception?> _endWithRecordCountProcess = LoggerMessage.Define<string, string, long, double>(
                 LogLevel.Debug,
                 EventIds.EndWithRecordCountProcess,
                 "[{methodName}][Ended] Model: {modelName}; Record count: {count}; Elapsed time: {elapsed}ms");
@@ -244,6 +243,5 @@ namespace Bet.Extensions.ML.ModelCreation
             }
         }
 #pragma warning restore SA1201 // Elements should appear in the correct order
-#nullable restore
     }
 }

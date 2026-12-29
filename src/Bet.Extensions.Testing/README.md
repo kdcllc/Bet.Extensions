@@ -25,6 +25,8 @@ If you like or are using this project to learn or start your solution, please gi
 
 ## Usage
 
+The library targets xUnit v3 (`xunit.v3.extensibility.core`); `ITestOutputHelper` is in the `Xunit` namespace.
+
 ```csharp
     var logFactory = TestLoggerBuilder.Create(builder =>
     {

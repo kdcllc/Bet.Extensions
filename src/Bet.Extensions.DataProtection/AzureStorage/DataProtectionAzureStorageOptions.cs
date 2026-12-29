@@ -1,6 +1,7 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
-using Microsoft.Azure.Services.AppAuthentication;
+using Azure.Core;
+using Azure.Identity;
 
 namespace Bet.Extensions.DataProtection.AzureStorage
 {
@@ -42,6 +43,11 @@ namespace Bet.Extensions.DataProtection.AzureStorage
         [Required]
         public string KeyBlobName { get; set; } = string.Empty;
 
-        internal AzureServiceTokenProvider TokenProvider { get; set; } = new AzureServiceTokenProvider();
+        internal Azure.Storage.Blobs.BlobClientOptions? ClientOptions { get; set; }
+
+        /// <summary>
+        /// Credential used for managed identity access to Key Vault and Storage. Defaults to <see cref="DefaultAzureCredential"/>.
+        /// </summary>
+        internal TokenCredential Credential { get; set; } = new DefaultAzureCredential();
     }
 }

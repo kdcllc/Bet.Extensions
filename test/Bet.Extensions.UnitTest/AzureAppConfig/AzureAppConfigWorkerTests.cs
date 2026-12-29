@@ -26,11 +26,13 @@ namespace Bet.Extensions.UnitTest.AzureAppConfig
 
             public Uri AppConfigurationEndpoint => new Uri("https://x.azconfig.io");
 
-            public Task RefreshAsync() => Task.CompletedTask;
+            public Task RefreshAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public void ProcessPushNotification(PushNotification pushNotification, TimeSpan? maxDelay) { }
 
             public void SetDirty(TimeSpan? maxDelay) { }
 
-            public Task<bool> TryRefreshAsync()
+            public Task<bool> TryRefreshAsync(CancellationToken cancellationToken)
             {
                 Interlocked.Increment(ref Refreshes);
                 return Task.FromResult(true);

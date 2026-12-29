@@ -45,7 +45,7 @@ namespace Microsoft.Extensions.DependencyInjection
                     .AddAzureStorageAccount(name, sectionName, rootSectionName, setup)
                     .AddAzureBlobContainer(name, containerName);
 
-            builder.AddCheck<AzureBlobStorageHealthCheck>(name, failureStatus ?? HealthStatus.Degraded, tags);
+            builder.AddCheck<AzureBlobStorageHealthCheck>(name, failureStatus ?? HealthStatus.Degraded, tags ?? Array.Empty<string>());
 
             return builder;
         }
@@ -77,7 +77,7 @@ namespace Microsoft.Extensions.DependencyInjection
             builder.Services.AddAzureStorageAccount(name, sectionName, rootSectionName, setup)
                             .AddAzureQueue(name, queueName, visibility);
 
-            builder.AddCheck<AzureQueueStorageHealthCheck>(name, failureStatus ?? HealthStatus.Degraded, tags);
+            builder.AddCheck<AzureQueueStorageHealthCheck>(name, failureStatus ?? HealthStatus.Degraded, tags ?? Array.Empty<string>());
 
             return builder;
         }

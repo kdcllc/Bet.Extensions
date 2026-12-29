@@ -1,130 +1,101 @@
 ﻿using System;
 
+using Azure.Monitor.OpenTelemetry.Exporter;
+
 using Bet.Extensions.Logging.Azure;
 
-using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+using OpenTelemetry.Logs;
 
 namespace Serilog
 {
     public static class LoggerConfigurationExtensions
     {
         /// <summary>
-        /// Adds Azure Log Analytics to the Serilog Sink.
+        /// Adds the OpenTelemetry Serilog sinks driven by the <see cref="OpenTelemetryOptions"/> configuration section.
+        /// Azure Monitor export is enabled by <see cref="OpenTelemetryOptions.ConnectionString"/> and OTLP export by
+        /// <see cref="OpenTelemetryOptions.OtlpEndpoint"/>. When neither is configured nothing is registered.
         /// </summary>
         /// <param name="loggerConfiguration">The instance of LoggerConfiguration.</param>
         /// <param name="configuration">The configuration instance.</param>
         /// <param name="sectionName">The options configuration section name.</param>
         /// <param name="enableValidation">The option to enable or disable options validations on the startup.</param>
-        /// <param name="applicationName">
-        /// The name for the application logs in Azure Log Analytics. The name can't contain any characters.
-        /// The Default value is <see cref="HostDefaults.ApplicationKey"/>.
-        /// </param>
-        /// <param name="batchSize">The size of the batch to send to Azue Log Analytics.</param>
-        /// <returns></returns>
-        public static LoggerConfiguration AddAzureLogAnalytics(
+        /// <returns>The same <paramref name="loggerConfiguration"/>.</returns>
+        public static LoggerConfiguration AddOpenTelemetry(
             this LoggerConfiguration loggerConfiguration,
             IConfiguration configuration,
-            string sectionName = "AzureLogAnalytics",
-            bool enableValidation = true,
-            string? applicationName = null,
-            int batchSize = 10)
-        {
-            // write to Log Analytics
-            var azureAnalyticsOptions = configuration.Bind<AzureLogAnalyticsOptions>(sectionName, enableValidation);
-
-            if (!string.IsNullOrEmpty(azureAnalyticsOptions.WorkspaceId))
-            {
-                var appName = applicationName ?? configuration[HostDefaults.ApplicationKey];
-
-                loggerConfiguration.WriteTo.AzureAnalytics(
-                    azureAnalyticsOptions.WorkspaceId,
-                    azureAnalyticsOptions.AuthenticationId,
-                    logName: appName.KeepAllLetters(),
-                    batchSize: batchSize);
-            }
-
-            return loggerConfiguration;
-        }
+            string sectionName = "OpenTelemetry",
+            bool enableValidation = true)
+            => loggerConfiguration.AddOpenTelemetry(configuration, sectionName, enableValidation, null, null);
 
         /// <summary>
-        /// Adds Azure ApplicationInsights Serilog Sink.
+        /// Forwards Serilog events to the provided <see cref="ILoggerFactory"/>, which is expected to be OpenTelemetry-enabled.
         /// </summary>
         /// <param name="loggerConfiguration">The instance of LoggerConfiguration.</param>
-        /// <param name="configuration">The configuration instance.</param>
-        /// <param name="sectionName">The options configuration section name.</param>
-        /// <param name="enableValidation">The option to enable or disable options validations on the startup.</param>
-        /// <returns></returns>
-        [Obsolete("Please use method with IServiceProvider overload.")]
-        public static LoggerConfiguration AddApplicationInsights(
+        /// <param name="factory">The logger factory that receives the events.</param>
+        /// <param name="ownsFactory">When true the factory is disposed together with the Serilog logger.</param>
+        /// <returns>The same <paramref name="loggerConfiguration"/>.</returns>
+        public static LoggerConfiguration AddOpenTelemetry(
+            this LoggerConfiguration loggerConfiguration,
+            ILoggerFactory factory,
+            bool ownsFactory = false)
+        {
+            if (loggerConfiguration == null)
+            {
+                throw new ArgumentNullException(nameof(loggerConfiguration));
+            }
+
+            if (factory == null)
+            {
+                throw new ArgumentNullException(nameof(factory));
+            }
+
+            return loggerConfiguration.WriteTo.Sink(new OpenTelemetryForwardingSink(factory, ownsFactory));
+        }
+
+        internal static LoggerConfiguration AddOpenTelemetry(
             this LoggerConfiguration loggerConfiguration,
             IConfiguration configuration,
-            string sectionName = "ApplicationInsights",
-            bool enableValidation = true)
+            string sectionName,
+            bool enableValidation,
+            Func<string, ILoggerFactory>? azureMonitorFactory,
+            Action<LoggerConfiguration, string>? otlpRegistrar)
         {
-            // writes to Application Insights window
-            var appInsightConfig = configuration.Bind<ApplicationInsightsOptions>(sectionName, enableValidation);
-
-            if (!string.IsNullOrEmpty(appInsightConfig.InstrumentationKey))
+            if (loggerConfiguration == null)
             {
-#pragma warning disable CA2000 // Dispose objects before losing scope
-                // https://github.com/serilog/serilog-sinks-applicationinsights/issues/121
-                var telemetryClient = TelemetryConfiguration.Active; // TelemetryConfiguration.CreateDefault();
-#pragma warning restore CA2000 // Dispose objects before losing scope
+                throw new ArgumentNullException(nameof(loggerConfiguration));
+            }
 
-                if (appInsightConfig.EnableEvents)
+            if (configuration == null)
+            {
+                throw new ArgumentNullException(nameof(configuration));
+            }
+
+            var options = configuration.Bind<OpenTelemetryOptions>(sectionName, enableValidation);
+
+            if (!string.IsNullOrWhiteSpace(options.OtlpEndpoint))
+            {
+                if (otlpRegistrar != null)
                 {
-                    loggerConfiguration.WriteTo.ApplicationInsights(telemetryClient, TelemetryConverter.Events);
+                    otlpRegistrar(loggerConfiguration, options.OtlpEndpoint);
                 }
-
-                if (appInsightConfig.EnableTraces)
+                else
                 {
-                    loggerConfiguration.WriteTo.ApplicationInsights(telemetryClient, TelemetryConverter.Traces);
+                    loggerConfiguration.WriteTo.OpenTelemetry(o => o.Endpoint = options.OtlpEndpoint);
                 }
             }
 
-            return loggerConfiguration;
-        }
-
-        /// <summary>
-        /// Adds Azure ApplicationInsights Serilog Sink.
-        /// </summary>
-        /// <param name="loggerConfiguration">The instance of LoggerConfiguration.</param>
-        /// <param name="provider">The configuration instance.</param>
-        /// <param name="sectionName">The options configuration section name.</param>
-        /// <param name="enableValidation">The option to enable or disable options validations on the startup.</param>
-        /// <returns></returns>
-        public static LoggerConfiguration AddApplicationInsights(
-            this LoggerConfiguration loggerConfiguration,
-            IServiceProvider provider,
-            string sectionName = "ApplicationInsights",
-            bool enableValidation = true)
-        {
-            var configuration = provider.GetRequiredService<IConfiguration>();
-
-            // writes to Application Insights window
-            var appInsightConfig = configuration.Bind<ApplicationInsightsOptions>(sectionName, enableValidation);
-
-            if (!string.IsNullOrEmpty(appInsightConfig.InstrumentationKey))
+            if (!string.IsNullOrWhiteSpace(options.ConnectionString))
             {
-                var telemteryConfiguration = provider.GetService<TelemetryConfiguration>();
+                var connectionString = options.ConnectionString;
+                var factory = azureMonitorFactory != null
+                    ? azureMonitorFactory(connectionString)
+                    : LoggerFactory.Create(b => b.AddOpenTelemetry(o =>
+                        o.AddAzureMonitorLogExporter(e => e.ConnectionString = connectionString)));
 
-                if (telemteryConfiguration == null)
-                {
-                    telemteryConfiguration = new TelemetryConfiguration { InstrumentationKey = appInsightConfig.InstrumentationKey };
-                }
-
-                if (appInsightConfig.EnableEvents)
-                {
-                    loggerConfiguration.WriteTo.ApplicationInsights(telemteryConfiguration, TelemetryConverter.Events);
-                }
-
-                if (appInsightConfig.EnableTraces)
-                {
-                    loggerConfiguration.WriteTo.ApplicationInsights(telemteryConfiguration, TelemetryConverter.Traces);
-                }
+                loggerConfiguration.AddOpenTelemetry(factory, ownsFactory: true);
             }
 
             return loggerConfiguration;

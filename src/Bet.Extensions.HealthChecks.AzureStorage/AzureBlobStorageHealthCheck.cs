@@ -1,12 +1,12 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Bet.Extensions.AzureStorage;
+using Azure.Storage.Blobs;
+
 using Bet.Extensions.AzureStorage.Options;
 
-using Microsoft.Azure.Storage;
-using Microsoft.Azure.Storage.Blob;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -44,17 +44,13 @@ namespace Bet.Extensions.HealthChecks.AzureStorage
 
                 if (container != null)
                 {
-                    var cloudBlobClient = container.ServiceClient;
-
-                    var serviceProperties = await cloudBlobClient.GetServicePropertiesAsync(
-                        new BlobRequestOptions(),
-                        operationContext: null,
-                        cancellationToken: cancellationToken);
+                    // container exists check requires the least permissions.
+                    await container.GetPropertiesAsync(cancellationToken: cancellationToken);
 
                     return new HealthCheckResult(HealthStatus.Healthy, fullCheckName);
                 }
 
-                return new HealthCheckResult(context.Registration.FailureStatus, $"{checkName} failed to get {nameof(CloudStorageAccount)} instance for Container Name: {options?.ContainerName}");
+                return new HealthCheckResult(context.Registration.FailureStatus, $"{checkName} failed to get {nameof(BlobContainerClient)} instance for Container Name: {options?.ContainerName}");
             }
             catch (Exception ex)
             {

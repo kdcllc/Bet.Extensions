@@ -1,44 +1,37 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Bet.Extensions.AzureStorage.Options;
+using Azure;
+using Azure.Data.Tables;
 
-using Microsoft.Azure.Cosmos.Table;
+using Bet.Extensions.AzureStorage.Options;
 
 namespace Bet.Extensions.AzureStorage
 {
-    /// <summary>
-    /// Azure Storage Table wrapper interface.
-    /// based on the ideas from https://docs.microsoft.com/en-us/azure/storage/tables/table-storage-design-patterns.
-    /// </summary>
-    /// <typeparam name="TOptions"></typeparam>
     public interface IStorageTable<TOptions> where TOptions : StorageTableOptions
     {
         /// <summary>
-        /// Batch Insert or Update.
+        /// Inserts or merges entities in batches (Azure Table transactions). Entities are grouped by
+        /// partition key because a transaction can only target a single partition.
         /// </summary>
-        /// <typeparam name="T">The type of the object to persist.</typeparam>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="entities">The list of objects to persist.</param>
-        /// <param name="batchSize">The size of the batch to process. The default is 100 items.</param>
-        /// <param name="cancellationToken"></param>
-        /// <returns>boolean.</returns>
-        Task<IEnumerable<TableBatchResult>> BatchInsertOrUpdateAsync<T>(
+        /// <typeparam name="T">The entity type.</typeparam>
+        /// <param name="named">The named options for the table.</param>
+        /// <param name="entities">The entities.</param>
+        /// <param name="batchSize">The maximum number of entities per transaction (max 100). The default is 100.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The transaction responses.</returns>
+        Task<IEnumerable<Response<IReadOnlyList<Response>>>> BatchInsertOrUpdateAsync<T>(
             string named,
             IEnumerable<T> entities,
             int batchSize = 100,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Checks if the item exist based on key, and row key parameters.
+        /// Checks if entity exists by partition and row keys.
         /// </summary>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="partitionKey">The partition key.</param>
-        /// <param name="rowkey">The row key to verify.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>boolean.</returns>
         Task<bool> ExistsAsync(
             string named,
             string partitionKey,
@@ -46,151 +39,108 @@ namespace Bet.Extensions.AzureStorage
             CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Checks if the entity exist based on the entity object.
+        /// Checks if entity exists.
         /// </summary>
-        /// <typeparam name="T">The type of the object to be checked.</typeparam>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="entity">The instance of the object to verify.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>boolean.</returns>
         Task<bool> ExistsAsync<T>(
             string named,
             T entity,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Get the object based on partition key and row key combinations.
+        /// Gets the entity or <c>null</c> if it doesn't exist.
         /// </summary>
-        /// <typeparam name="T">The type of the object to retrieve.</typeparam>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="partitionKey">The partition key.</param>
-        /// <param name="rowKey">The row key.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>Single instance of the object is returned.</returns>
-        Task<T> GetAsync<T>(
+        Task<T?> GetAsync<T>(
             string named,
             string partitionKey,
             string rowKey,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Insert object into Azure Storage table.
+        /// Inserts the entity (fails if it already exists).
         /// </summary>
-        /// <typeparam name="T">The type of the object to insert.</typeparam>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="entity">The instance of the object to insert.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns></returns>
         Task<T> InsertAsync<T>(
             string named,
             T entity,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Inserts or Updates the object in the Azure Storage Table.
+        /// Inserts or merges the entity.
         /// </summary>
-        /// <typeparam name="T">The type of the object to insert or update.</typeparam>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="entity">The instance of the object to insert or update.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns></returns>
         Task<T> InsertOrUpdateAsync<T>(
             string named,
             T entity,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Inserts or Replaces the object in the Azure Storage Table.
-        /// The Replace method of the TableOperation class always replaces the complete entity in the Table service.
-        /// If you do not include a property in the request when that property exists in the stored entity,
-        /// the request removes that property from the stored entity.
-        /// Unless you want to remove a property explicitly from a stored entity, you must include every property in the request.
+        /// Inserts or replaces the entity.
         /// </summary>
-        /// <typeparam name="T">The type of the object to insert or replace.</typeparam>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="entity">The instance of the object to insert or replace.</param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
         Task<T> InsertOrReplaceAsync<T>(
             string named,
             T entity,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Deletes Table Entity.
+        /// Deletes the entity (unconditionally if the entity has no ETag).
         /// </summary>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="entity">The entity to delete.</param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        Task<TableResult> DeleteAsync(
+        Task<Response> DeleteAsync(
             string named,
-            TableEntity entity,
+            ITableEntity entity,
             CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Executes Azure Storage Table Query.
+        /// Queries the table with a LINQ expression filter. Continuation is handled through <c>AsyncPageable</c>.
         /// </summary>
-        /// <typeparam name="T">The type of the object to return from the query.</typeparam>
-        /// <param name="named">The name of the options.</param>
-        /// <param name="query">The query based on Azure Storage Table syntax.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns></returns>
         Task<IList<T>> QueryAsync<T>(
             string named,
-            TableQuery<T> query,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            Expression<Func<T, bool>> filter,
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Executes Azure Storage Table Query with custom Process Result Action per each Query result.
-        /// The max result is 1,000 records.
+        /// Queries the table with an OData filter. Continuation is handled through <c>AsyncPageable</c>.
         /// </summary>
-        /// <typeparam name="T">The type of the object to return from the query.</typeparam>
-        /// <param name="name">The name of the options.</param>
-        /// <param name="query">The query based on Azure Storage Table syntax.</param>
-        /// <param name="processResult">The processing action for the result.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns></returns>
+        Task<IList<T>> QueryAsync<T>(
+            string named,
+            string? filter,
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
+
+        /// <summary>
+        /// Queries the table with a LINQ expression filter and processes each result.
+        /// </summary>
         Task<IList<T>> QueryAsync<T>(
             string name,
-            TableQuery<T> query,
+            Expression<Func<T, bool>> filter,
             Func<T, T> processResult,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Gets <see cref="CloudTable"/> object.
+        /// Queries the table with an OData filter and processes each result.
         /// </summary>
-        /// <param name="namedTable"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        Task<CloudTable> GetNamedTable(string namedTable, CancellationToken cancellationToken = default);
+        Task<IList<T>> QueryAsync<T>(
+            string name,
+            string? filter,
+            Func<T, T> processResult,
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Deletes batch records based on the query result.
+        /// Gets named instance of the Azure Table (created if it doesn't exist).
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="named"></param>
-        /// <param name="query"></param>
-        /// <param name="batchSize"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        Task<IEnumerable<TableBatchResult>> DeleteBatchAsync<T>(
+        Task<TableClient> GetNamedTable(string namedTable, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Deletes entities matching the filter in batches (transactions per partition key).
+        /// </summary>
+        Task<IEnumerable<Response<IReadOnlyList<Response>>>> DeleteBatchAsync<T>(
             string named,
-            TableQuery<T> query,
+            Expression<Func<T, bool>> filter,
             int batchSize = 100,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
 
         /// <summary>
-        /// Deletes batch records based on the query result.
+        /// Deletes entities matching the filter in batches (transactions per partition key).
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="query"></param>
-        /// <param name="batchSize"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        Task<IEnumerable<TableBatchResult>> DeleteBatchAsync<T>(
-            TableQuery<T> query,
+        Task<IEnumerable<Response<IReadOnlyList<Response>>>> DeleteBatchAsync<T>(
+            Expression<Func<T, bool>> filter,
             int batchSize = 100,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new();
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new();
     }
 }

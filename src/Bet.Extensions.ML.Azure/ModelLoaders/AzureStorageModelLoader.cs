@@ -119,8 +119,8 @@ namespace Bet.Extensions.ML.Azure.ModelLoaders
 
                 if (blob != null)
                 {
-                    await blob.FetchAttributesAsync();
-                    etag = blob.Properties.ETag;
+                    var properties = await blob.GetPropertiesAsync(cancellationToken: cancellation.Token);
+                    etag = properties.Value.ETag.ToString();
                 }
 
                 if (_eTag != etag)

@@ -1,14 +1,28 @@
 <Project>
 
   <PropertyGroup Label="Basic Settings">
-    <!-- CI sets -p:Version from GitVersion (GitVersion.yml); local builds are 0.0.0-local -->
-    <VersionPrefix>0.0.0</VersionPrefix>
+    <!-- CI sets -p:Version from GitVersion (GitVersion.yml); local builds are 5.0.0-local -->
+    <VersionPrefix>5.0.0</VersionPrefix>
     <VersionSuffix>local</VersionSuffix>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <SuppressNETCoreSdkPreviewMessage>true</SuppressNETCoreSdkPreviewMessage>
-    <LangVersion>preview</LangVersion>
-    <Nullable>disable</Nullable>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <Deterministic>true</Deterministic>
     <NoWarn>$(NoWarn);CS1591;NU1605;</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package Validation" Condition="'$(IsPackable)' != 'false'">
+    <!-- API compatibility against the last AppVeyor release; reviewed breaks live in CompatibilitySuppressions.xml.
+         Bet.Extensions.Testing was never published as 4.0.1, so it has no baseline. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion Condition="'$(MSBuildProjectName)' != 'Bet.Extensions.Testing'">4.0.1</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Label="CI Build" Condition="'$(CI)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
   <PropertyGroup Label="Docker">
@@ -20,16 +34,7 @@
     <NUGET_RESTORE>"-v=m"</NUGET_RESTORE>
     <DOCKER_BUILD_ARGS>--build-arg RUNTESTS=$(RUNTESTS) --build-arg NUGET_RESTORE=$(NUGET_RESTORE) --build-arg VERBOSE=$(VERBOSE) --build-arg SOLUTION_BASE=$(SOLUTION_BASE)</DOCKER_BUILD_ARGS>
 
-    <!--MSI local dev-->
-    <MSI_ENDPOINT Condition="'$(MSI_ENDPOINT)' == '' ">
-      http://host.docker.internal:5050/oauth2/token
-    </MSI_ENDPOINT>
-    <MSI_SECRET Condition="'$(MSI_SECRET)' == '' ">
-      94f48227-f2f7-41c7-b6df-749214ef2897
-    </MSI_SECRET>
-
     <DockerfileContext>../../.</DockerfileContext>
-    <DockerfileRunArguments>-e "MSI_ENDPOINT=$(MSI_ENDPOINT)" -e "MSI_SECRET=$(MSI_SECRET)"</DockerfileRunArguments>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
   </PropertyGroup>
 

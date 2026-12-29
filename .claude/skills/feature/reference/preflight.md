@@ -8,7 +8,7 @@ and scratch samples outside the repo; other changes stay in goal/task
 files only. Material amendments re-run pre-flight and the full Phase 3 evaluation with a fresh evaluator and reset the cycle count; additive amendments and criterion corrections run pre-flight checks 1, 2 and 5 on the changed tasks, then a targeted evaluation.
 It produces **no score or verdict** and **never replaces** the evaluator.
 
-- Any new NuGet dependency has a matching `PackageReference Update` entry in build/dependencies.props.
+- Any new NuGet dependency has a matching `PackageVersion` entry in Directory.Packages.props.
 - Any new library project is added to Bet.Extensions.sln.
 
 ## Checks (stack-agnostic)

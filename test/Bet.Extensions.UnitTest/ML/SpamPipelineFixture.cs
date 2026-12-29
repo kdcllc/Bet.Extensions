@@ -19,7 +19,7 @@ namespace Bet.Extensions.UnitTest.ML
 
         public ServiceProvider Provider { get; private set; } = default!;
 
-        public async Task InitializeAsync()
+        public async ValueTask InitializeAsync()
         {
             var services = new ServiceCollection();
             services.AddLogging();
@@ -31,10 +31,10 @@ namespace Bet.Extensions.UnitTest.ML
             await service.BuildModelsAsync(CancellationToken.None);
         }
 
-        public Task DisposeAsync()
+        public ValueTask DisposeAsync()
         {
             Provider?.Dispose();
-            return Task.CompletedTask;
+            return ValueTask.CompletedTask;
         }
     }
 }

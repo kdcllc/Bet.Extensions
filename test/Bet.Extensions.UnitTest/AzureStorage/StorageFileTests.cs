@@ -1,14 +1,13 @@
 using System;
 using System.IO;
-using System.Threading;
+using System.Linq;
 using System.Threading.Tasks;
+
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 
 using Bet.Extensions.AzureStorage;
 using Bet.Extensions.AzureStorage.Options;
-
-using Microsoft.Azure.Storage;
-using Microsoft.Azure.Storage.Blob;
-using Microsoft.Extensions.FileProviders;
 
 using Moq;
 
@@ -21,8 +20,8 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public void FileInfo_For_Missing_Blob_Reports_Not_Existing()
         {
-            var blob = StorageTestHelpers.Blob("container/folder/file.txt");
-            blob.Setup(b => b.Exists(null, null)).Returns(false);
+            var blob = StorageTestHelpers.Blob("folder/file.txt");
+            blob.Setup(b => b.Exists(default)).Returns(StorageTestHelpers.Resp(false));
 
             var info = new StorageFileInfo(blob.Object);
 
@@ -34,26 +33,32 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
-        public void FileInfo_For_Existing_Blob_Fetches_Attributes()
+        public void FileInfo_For_Existing_Blob_Reads_Properties()
         {
-            var blob = StorageTestHelpers.Blob("container/file.txt");
-            blob.Setup(b => b.Exists(null, null)).Returns(true);
+            var modified = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero);
+            var blob = StorageTestHelpers.Blob("file.txt");
+            blob.Setup(b => b.Exists(default)).Returns(StorageTestHelpers.Resp(true));
+            blob.Setup(b => b.GetProperties(null, default))
+                .Returns(StorageTestHelpers.Resp(BlobsModelFactory.BlobProperties(contentLength: 42, lastModified: modified)));
 
             var info = new StorageFileInfo(blob.Object);
 
             Assert.True(info.Exists);
             Assert.Equal("file.txt", info.Name);
-            Assert.Equal(DateTimeOffset.MinValue, info.LastModified);
-            blob.Verify(b => b.FetchAttributes(null, null, null), Times.Once);
+            Assert.Equal(42, info.Length);
+            Assert.Equal(modified, info.LastModified);
         }
 
         [Fact]
         public void FileInfo_CreateReadStream_Downloads_And_Rewinds()
         {
-            var blob = StorageTestHelpers.Blob("container/file.txt");
-            blob.Setup(b => b.Exists(null, null)).Returns(true);
-            blob.Setup(b => b.DownloadToStream(It.IsAny<Stream>(), null, null, null))
-                .Callback<Stream, AccessCondition, BlobRequestOptions, OperationContext>((s, _, __, ___) => s.Write(new byte[] { 1, 2, 3 }, 0, 3));
+            var blob = StorageTestHelpers.Blob("file.txt");
+            blob.Setup(b => b.Exists(default)).Returns(StorageTestHelpers.Resp(true));
+            blob.Setup(b => b.GetProperties(null, default))
+                .Returns(StorageTestHelpers.Resp(BlobsModelFactory.BlobProperties(contentLength: 3)));
+            blob.Setup(b => b.DownloadTo(It.IsAny<Stream>()))
+                .Callback<Stream>(s => s.Write(new byte[] { 1, 2, 3 }, 0, 3))
+                .Returns(StorageTestHelpers.RawResponse());
 
             using var stream = new StorageFileInfo(blob.Object).CreateReadStream();
 
@@ -64,22 +69,70 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         [Fact]
         public void FileInfo_For_Directory_Uses_Prefix_And_Cannot_Be_Read()
         {
-            var container = new CloudBlobContainer(StorageTestHelpers.BlobUri("container"));
-            var directory = container.GetDirectoryReference("folder");
+            var container = new Mock<BlobContainerClient>();
+            container.SetupGet(c => c.Uri).Returns(new Uri("https://acct.blob.core.windows.net/container"));
+            var item = BlobsModelFactory.BlobHierarchyItem("parent/folder/", null);
 
-            var info = new StorageFileInfo(directory);
+            var info = new StorageFileInfo(container.Object, item);
 
             Assert.True(info.Exists);
             Assert.True(info.IsDirectory);
             Assert.Equal("folder", info.Name);
-            Assert.Equal(directory.StorageUri.PrimaryUri.ToString(), info.PhysicalPath);
+            Assert.Equal("https://acct.blob.core.windows.net/parent/folder/", info.PhysicalPath);
             Assert.Throws<NullReferenceException>(() => info.CreateReadStream());
+        }
+
+        [Fact]
+        public void FileInfo_For_Listed_Blob_Uses_Listing_Metadata()
+        {
+            var modified = new DateTimeOffset(2024, 5, 6, 0, 0, 0, TimeSpan.Zero);
+            var container = new Mock<BlobContainerClient>();
+            var item = BlobsModelFactory.BlobHierarchyItem(
+                null,
+                BlobsModelFactory.BlobItem("dir/a.txt", properties: BlobsModelFactory.BlobItemProperties(false, contentLength: 7, lastModified: modified)));
+
+            var info = new StorageFileInfo(container.Object, item);
+
+            Assert.True(info.Exists);
+            Assert.False(info.IsDirectory);
+            Assert.Equal("a.txt", info.Name);
+            Assert.Equal(7, info.Length);
+            Assert.Equal(modified, info.LastModified);
+        }
+
+        [Fact]
+        public void DirectoryContents_Lists_Hierarchy_Items_And_Normalizes_Prefix()
+        {
+            var container = new Mock<BlobContainerClient>();
+            container.SetupGet(c => c.Uri).Returns(new Uri("https://acct.blob.core.windows.net/container"));
+            container.Setup(c => c.GetBlobsByHierarchy(BlobTraits.None, BlobStates.None, "/", "dir/", default))
+                .Returns(StorageTestHelpers.Pages<BlobHierarchyItem>(
+                    new[]
+                    {
+                        BlobsModelFactory.BlobHierarchyItem("dir/sub/", null),
+                        BlobsModelFactory.BlobHierarchyItem(null, BlobsModelFactory.BlobItem("dir/a.txt")),
+                    }));
+
+            var contents = new StorageDirectoryContents(container.Object, "dir");
+
+            Assert.True(contents.Exists);
+            Assert.Equal(new[] { "sub", "a.txt" }, contents.Select(c => c.Name));
+        }
+
+        [Fact]
+        public void DirectoryContents_Of_Empty_Prefix_Does_Not_Exist()
+        {
+            var container = new Mock<BlobContainerClient>();
+            container.Setup(c => c.GetBlobsByHierarchy(BlobTraits.None, BlobStates.None, "/", "nothing/", default))
+                .Returns(StorageTestHelpers.Pages<BlobHierarchyItem>(new BlobHierarchyItem[0]));
+
+            Assert.False(new StorageDirectoryContents(container.Object, "nothing").Exists);
         }
 
         [Fact]
         public void FileProvider_Watch_Returns_Null_Change_Token()
         {
-            var provider = CreateProvider();
+            var provider = new StorageFileProvider(new Mock<BlobContainerClient>().Object);
 
             var token = provider.Watch("*");
 
@@ -88,19 +141,22 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
-        public void FileProvider_Without_Account_Throws()
+        public void FileProvider_Resolves_Container_From_Account_Clients()
         {
-            Assert.Throws<NullReferenceException>(() => new StorageFileProvider(new StorageAccountOptions(), "c"));
+            var container = new Mock<BlobContainerClient>();
+            var clients = new Mock<StorageAccountClients>();
+            clients.Setup(c => c.GetBlobContainerClient("static")).Returns(container.Object);
+
+            var provider = new StorageFileProvider(StorageTestHelpers.AccountOptions(clients), "static");
+
+            Assert.NotNull(provider);
+            clients.Verify(c => c.GetBlobContainerClient("static"), Times.Once);
         }
 
-        private static StorageFileProvider CreateProvider()
+        [Fact]
+        public void FileProvider_Without_Account_Throws()
         {
-            var options = new StorageAccountOptions
-            {
-                CloudStorageAccount = new Lazy<Task<CloudStorageAccount>>(() => Task.FromResult(CloudStorageAccount.DevelopmentStorageAccount)),
-            };
-
-            return new StorageFileProvider(options, "container");
+            Assert.Throws<ArgumentException>(() => new StorageFileProvider(new StorageAccountOptions(), "c"));
         }
     }
 }
