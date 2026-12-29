@@ -2,8 +2,8 @@ using System.Collections.Generic;
 
 using Bet.Extensions.AzureVault;
 
-using Microsoft.Azure.KeyVault.Models;
-using Microsoft.Extensions.Configuration.AzureKeyVault;
+using Azure.Security.KeyVault.Secrets;
+
 
 using Xunit;
 
@@ -66,9 +66,9 @@ namespace Bet.Extensions.UnitTest.AzureVault
             Assert.Equal(expected, manager.GetKey(Bundle(name)));
         }
 
-        private static SecretItem Item(string name) => new SecretItem($"https://kv.vault.azure.net/secrets/{name}");
+        private static SecretProperties Item(string name) => SecretModelFactory.SecretProperties(id: new System.Uri($"https://kv.vault.azure.net/secrets/{name}"), name: name);
 
-        private static SecretBundle Bundle(string name) => new SecretBundle(id: $"https://kv.vault.azure.net/secrets/{name}/abc");
+        private static KeyVaultSecret Bundle(string name) => SecretModelFactory.KeyVaultSecret(SecretModelFactory.SecretProperties(id: new System.Uri($"https://kv.vault.azure.net/secrets/{name}/abc"), name: name), "v");
 
         private static Environments NoEnvs()
         {
