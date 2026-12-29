@@ -6,4 +6,4 @@ status changes.
 
 | Topic | Status | Date | Re-check by | Summary |
 |-------|--------|------|-------------|---------|
-| [dotnet-lts-upgrade](dotnet-lts-upgrade.md) | ingested | 2026-12-29 | 2027-06-30 | .NET 10 LTS target, netstandard2.0;net10.0, track-1 → track-2 Azure SDKs, xUnit v3/MTP, 5.0.0 major |
+| [dotnet-lts-upgrade](dotnet-lts-upgrade.md) | shipped | 2026-12-29 | 2027-06-30 | .NET 10 LTS target, netstandard2.0;net10.0, track-1 → track-2 Azure SDKs, xUnit v3/MTP, 5.0.0 major |

@@ -2,10 +2,10 @@
 title: "Upgrade Bet.Extensions to .NET 10 LTS"
 topic: dotnet-lts-upgrade
 date: 2026-12-29
-status: ingested
+status: shipped
 recheck_by: 2027-06-30
-shipped_in: []
-goals: []
+shipped_in: [5.0.0]
+goals: [dotnet10-upgrade]
 supersedes: []
 memory: [20261229T212123Z-84aa55d5]
 ---
