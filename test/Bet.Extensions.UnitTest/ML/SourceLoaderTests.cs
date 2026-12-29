@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -10,7 +10,6 @@ using Bet.Extensions.ML.DataLoaders.SourceLoaders;
 using Bet.Extensions.ML.Helpers;
 using Bet.Extensions.ML.Spam.Models;
 
-using Microsoft.Azure.Cosmos.Table;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -160,14 +159,7 @@ namespace Bet.Extensions.UnitTest.ML
             var ent = records.Select(r => new SpamEntity(partitionKey, Guid.NewGuid().ToString(), r.Label, r.Message))
                 .Where(x => x != null);
 
-            var deleteQuery = new TableQuery<TableEntity>()
-                    .Where(TableQuery.GenerateFilterCondition("PartitionKey", QueryComparisons.Equal, partitionKey));
-
-            var projectionQuery = new TableQuery()
-                                        .Where(TableQuery.GenerateFilterCondition("PartitionKey", QueryComparisons.Equal, partitionKey))
-                                        .Select(new[] { "RowKey" });
-
-            var deleteResults = await table.DeleteBatchAsync(modelName, deleteQuery, 100);
+            var deleteResults = await table.DeleteBatchAsync<SpamEntity>(modelName, e => e.PartitionKey == partitionKey, 100);
 
             var results = await table.BatchInsertOrUpdateAsync<SpamEntity>(modelName, ent, 100);
 

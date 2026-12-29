@@ -1,11 +1,13 @@
-﻿using System;
-using System.Diagnostics;
-using System.Threading;
+using System;
 using System.Threading.Tasks;
 
-using Microsoft.Azure.Services.AppAuthentication;
-using Microsoft.Azure.Storage;
-using Microsoft.Azure.Storage.Auth;
+using Azure;
+using Azure.Core;
+using Azure.Data.Tables;
+using Azure.Identity;
+using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -15,114 +17,108 @@ namespace Bet.Extensions.AzureStorage.Options
         IPostConfigureOptions<StorageAccountOptions>
     {
         private readonly ILogger<StorageAccountOptionsSetup> _logger;
+        private readonly TokenCredential? _registeredCredential;
 
-        public StorageAccountOptionsSetup(ILogger<StorageAccountOptionsSetup> logger)
+        public StorageAccountOptionsSetup(
+            ILogger<StorageAccountOptionsSetup> logger,
+            TokenCredential? registeredCredential = null)
         {
             _logger = logger;
+            _registeredCredential = registeredCredential;
         }
 
-        public void PostConfigure(string name, StorageAccountOptions options)
+        public void PostConfigure(string? name, StorageAccountOptions options)
         {
-            if (options.CloudStorageAccount == null)
+            if (options.Account == null)
             {
-                options.CloudStorageAccount = new Lazy<Task<CloudStorageAccount>>(() => GetStorageAccountAsync(options));
+                options.Account = new Lazy<Task<StorageAccountClients>>(() => Task.FromResult(CreateClients(options)));
             }
         }
 
-        private async Task<NewTokenAndFrequency> TokenRenewerAsync(object state, CancellationToken cancellationToken)
+        internal StorageAccountClients CreateClients(StorageAccountOptions options)
         {
-            var sw = ValueStopwatch.StartNew();
-
-            var (authResult, next) = await GetToken(state);
-
-            _logger.LogInformation("[Azure Storage][Authentication] Eclipsed: {elapsed}sec", sw.GetElapsedTime().TotalSeconds);
-
-            if (next.Ticks < 0)
+            if (!string.IsNullOrWhiteSpace(options.ConnectionString))
             {
-                next = default;
-
-                _logger.LogInformation("[Azure Storage][Authentication Renewing Token] Started...");
-
-                var swr = ValueStopwatch.StartNew();
-
-                (authResult, next) = await GetToken(state);
-
-                _logger.LogInformation("[Azure Storage][Authentication Renewing Token] Elapsed: {elapsed}sec", swr.GetElapsedTime().TotalSeconds);
-            }
-
-            // Return the new token and the next refresh time.
-            return new NewTokenAndFrequency(authResult.AccessToken, next);
-        }
-
-        // https://github.com/MicrosoftDocs/azure-docs/blob/941ccc038829a0be5fa8515ffba9956cfc02a5e6/articles/storage/common/storage-auth-aad-msi.md
-        private async Task<(AppAuthenticationResult result, TimeSpan ticks)> GetToken(object state)
-        {
-            // Specify the resource ID for requesting Azure AD tokens for Azure Storage.
-            const string StorageResource = "https://storage.azure.com/";
-
-            // Use the same token provider to request a new token.
-            var authResult = await ((AzureServiceTokenProvider)state).GetAuthenticationResultAsync(StorageResource);
-
-            // Renew the token 5 minutes before it expires.
-            var next = authResult.ExpiresOn - DateTimeOffset.UtcNow - TimeSpan.FromMinutes(5);
-
-            // debug purposes
-            // var next = (authResult.ExpiresOn - authResult.ExpiresOn) + TimeSpan.FromSeconds(15);
-            return (authResult, next);
-        }
-
-        private async Task<CloudStorageAccount> GetStorageAccountAsync(StorageAccountOptions options)
-        {
-            CloudStorageAccount account;
-
-            if (options.ConnectionString != null && CloudStorageAccount.TryParse(options.ConnectionString, out var cloudStorageAccount))
-            {
-                account = cloudStorageAccount;
-
                 _logger.LogInformation("[Azure Storage][Authentication] Using ConnectionString.");
+
+                return new StorageAccountClients(
+                    new BlobServiceClient(options.ConnectionString),
+                    new QueueServiceClient(options.ConnectionString),
+                    new TableServiceClient(options.ConnectionString));
             }
-            else if (options.Name != null
-                && string.IsNullOrEmpty(options.Token))
+
+            if (!string.IsNullOrWhiteSpace(options.Token))
             {
-                // Get the initial access token and the interval at which to refresh it.
-                var azureServiceTokenProvider = new AzureServiceTokenProvider();
-                var tokenAndFrequency = await TokenRenewerAsync(
-                    azureServiceTokenProvider,
-                    CancellationToken.None);
+                var (sas, host) = ParseSas(options.Token);
 
-                // Create storage credentials using the initial token, and connect the callback function
-                // to renew the token just before it expires
-#pragma warning disable CA2000 // Dispose objects before losing scope
-                var tokenCredential = new TokenCredential(
-                    tokenAndFrequency.Token,
-                    TokenRenewerAsync,
-                    azureServiceTokenProvider,
-#pragma warning disable CS8629 // Nullable value type may be null.
-                    tokenAndFrequency.Frequency.Value);
-#pragma warning restore CS8629 // Nullable value type may be null.
-#pragma warning restore CA2000 // Dispose objects before losing scope
+                var accountName = !string.IsNullOrWhiteSpace(options.Name) ? options.Name : host;
+                if (accountName == null || accountName.Trim().Length == 0)
+                {
+                    throw new ArgumentException($"'{nameof(options.Name)}' must be set when a SAS token is used!");
+                }
 
-                var storageCredentials = new StorageCredentials(tokenCredential);
+                _logger.LogInformation("[Azure Storage][Authentication] Name: {storageName}", accountName);
+                _logger.LogInformation("[Azure Storage][Authentication] Using SAS Token.");
+
+                var credential = new AzureSasCredential(sas);
+
+                return new StorageAccountClients(
+                    new BlobServiceClient(Endpoint(accountName, "blob", options), credential),
+                    new QueueServiceClient(Endpoint(accountName, "queue", options), credential),
+                    new TableServiceClient(Endpoint(accountName, "table", options), credential));
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.Name))
+            {
+                var credential = ResolveCredential(options);
 
                 _logger.LogInformation("[Azure Storage][Authentication] Name: {storageName}", options.Name);
+                _logger.LogInformation("[Azure Storage][Authentication] Using Token Credential: {credential}.", credential.GetType().Name);
 
-                account = new CloudStorageAccount(storageCredentials, options.Name, string.Empty, true);
-
-                _logger.LogInformation("[Azure Storage][Authentication] Using MSI Token.");
+                return new StorageAccountClients(
+                    new BlobServiceClient(Endpoint(options.Name, "blob", options), credential),
+                    new QueueServiceClient(Endpoint(options.Name, "queue", options), credential),
+                    new TableServiceClient(Endpoint(options.Name, "table", options), credential));
             }
-            else if (options.Name != null
-                && !string.IsNullOrEmpty(options.Token))
+
+            throw new ArgumentException($"One of the following must be set: '{nameof(options.ConnectionString)}' or '{nameof(options.Name)}'!");
+        }
+
+        internal TokenCredential ResolveCredential(StorageAccountOptions options)
+        {
+            if (options.Credential != null)
             {
-                account = new CloudStorageAccount(new StorageCredentials(options.Token), options.Name, "core.windows.net", true);
-
-                _logger.LogInformation("[Azure Storage][Authentication] Using SAS Token.");
+                return options.Credential;
             }
-            else
+
+            if (!string.IsNullOrWhiteSpace(options.ClientId))
             {
-                throw new ArgumentException($"One of the following must be set: '{options.ConnectionString}' or '{options.Name}'!");
+                return new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(options.ClientId));
             }
 
-            return account;
+            return _registeredCredential ?? new DefaultAzureCredential();
+        }
+
+        private static Uri Endpoint(string accountName, string service, StorageAccountOptions options)
+        {
+            var suffix = string.IsNullOrWhiteSpace(options.EndpointSuffix) ? "core.windows.net" : options.EndpointSuffix;
+            return new Uri($"https://{accountName}.{service}.{suffix}");
+        }
+
+        /// <summary>
+        /// Accepts a SAS token ('?sv=...' or 'sv=...') or a SAS Uri ('https://account.blob.core.windows.net/?sv=...').
+        /// </summary>
+        private static (string Sas, string? AccountName) ParseSas(string token)
+        {
+            if (Uri.TryCreate(token, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            {
+                var host = uri.Host;
+                var dot = host.IndexOf('.');
+                return (uri.Query.TrimStart('?'), dot > 0 ? host.Substring(0, dot) : host);
+            }
+
+            return (token.TrimStart('?'), null);
         }
     }
 }

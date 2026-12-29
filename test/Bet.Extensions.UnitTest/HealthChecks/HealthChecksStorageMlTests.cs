@@ -11,8 +11,9 @@ using Bet.Extensions.HealthChecks.AzureStorage;
 using Bet.Extensions.HealthChecks.ML;
 using Bet.Extensions.ML.Prediction;
 
-using Microsoft.Azure.Storage.Blob;
-using Microsoft.Azure.Storage.Queue;
+using Azure;
+using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -53,7 +54,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         {
             var blob = new Mock<IStorageBlob<StorageBlobOptions>>();
             blob.Setup(b => b.GetNamedContainer("b", It.IsAny<CancellationToken>()))
-                .Returns(new Lazy<Task<CloudBlobContainer>>(() => Task.FromResult<CloudBlobContainer>(null!)));
+                .Returns(new Lazy<Task<BlobContainerClient>>(() => Task.FromResult<BlobContainerClient>(null!)));
             var check = new AzureBlobStorageHealthCheck(blob.Object, Monitor("b", new StorageBlobOptions { ContainerName = "c1" }), Mock.Of<ILogger<AzureBlobStorageHealthCheck>>());
 
             var result = await check.CheckHealthAsync(HealthTestHelpers.Context("b", HealthStatus.Degraded));
@@ -67,7 +68,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         {
             var blob = new Mock<IStorageBlob<StorageBlobOptions>>();
             blob.Setup(b => b.GetNamedContainer("b", It.IsAny<CancellationToken>()))
-                .Returns(new Lazy<Task<CloudBlobContainer>>(() => Task.FromException<CloudBlobContainer>(new InvalidOperationException("down"))));
+                .Returns(new Lazy<Task<BlobContainerClient>>(() => Task.FromException<BlobContainerClient>(new InvalidOperationException("down"))));
             var check = new AzureBlobStorageHealthCheck(blob.Object, Monitor("b", new StorageBlobOptions()), Mock.Of<ILogger<AzureBlobStorageHealthCheck>>());
 
             var result = await check.CheckHealthAsync(HealthTestHelpers.Context("b"));
@@ -79,11 +80,13 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         [Fact]
         public async Task Blob_Unreachable_Service_Returns_Failure_Without_Network()
         {
-            // container with a cancelled token: GetServicePropertiesAsync fails fast, no request leaves the process.
-            var container = new CloudBlobContainer(new Uri("http://127.0.0.1:1/acct/c"));
+            // the container client is mocked: no request leaves the process.
+            var container = new Mock<BlobContainerClient>();
+            container.Setup(c => c.GetPropertiesAsync(null, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new RequestFailedException(503, "unavailable"));
             var blob = new Mock<IStorageBlob<StorageBlobOptions>>();
             blob.Setup(b => b.GetNamedContainer("b", It.IsAny<CancellationToken>()))
-                .Returns(new Lazy<Task<CloudBlobContainer>>(() => Task.FromResult(container)));
+                .Returns(new Lazy<Task<BlobContainerClient>>(() => Task.FromResult(container.Object)));
             var check = new AzureBlobStorageHealthCheck(blob.Object, Monitor("b", new StorageBlobOptions()), Mock.Of<ILogger<AzureBlobStorageHealthCheck>>());
             using var cts = new CancellationTokenSource();
             cts.Cancel();
@@ -111,7 +114,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         {
             var q = new Mock<IStorageQueue<StorageQueueOptions>>();
             q.Setup(b => b.GetNamedQueue("q", It.IsAny<CancellationToken>()))
-                .Returns(new Lazy<Task<CloudQueue>>(() => Task.FromResult<CloudQueue>(null!)));
+                .Returns(new Lazy<Task<QueueClient>>(() => Task.FromResult<QueueClient>(null!)));
             var check = new AzureQueueStorageHealthCheck(Monitor("q", new StorageQueueOptions { QueueName = "q1" }), q.Object, Mock.Of<ILogger<AzureQueueStorageHealthCheck>>());
 
             var result = await check.CheckHealthAsync(HealthTestHelpers.Context("q", HealthStatus.Degraded));
@@ -125,7 +128,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         {
             var q = new Mock<IStorageQueue<StorageQueueOptions>>();
             q.Setup(b => b.GetNamedQueue("q", It.IsAny<CancellationToken>()))
-                .Returns(new Lazy<Task<CloudQueue>>(() => Task.FromException<CloudQueue>(new InvalidOperationException("qdown"))));
+                .Returns(new Lazy<Task<QueueClient>>(() => Task.FromException<QueueClient>(new InvalidOperationException("qdown"))));
             var check = new AzureQueueStorageHealthCheck(Monitor("q", new StorageQueueOptions()), q.Object, Mock.Of<ILogger<AzureQueueStorageHealthCheck>>());
 
             var result = await check.CheckHealthAsync(HealthTestHelpers.Context("q"));
@@ -137,10 +140,12 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         [Fact]
         public async Task Queue_Unreachable_Service_Returns_Failure_Without_Network()
         {
-            var queue = new CloudQueue(new Uri("http://127.0.0.1:1/acct/q"));
+            var queue = new Mock<QueueClient>();
+            queue.Setup(c => c.GetPropertiesAsync(It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new RequestFailedException(503, "unavailable"));
             var q = new Mock<IStorageQueue<StorageQueueOptions>>();
             q.Setup(b => b.GetNamedQueue("q", It.IsAny<CancellationToken>()))
-                .Returns(new Lazy<Task<CloudQueue>>(() => Task.FromResult(queue)));
+                .Returns(new Lazy<Task<QueueClient>>(() => Task.FromResult(queue.Object)));
             var check = new AzureQueueStorageHealthCheck(Monitor("q", new StorageQueueOptions()), q.Object, Mock.Of<ILogger<AzureQueueStorageHealthCheck>>());
             using var cts = new CancellationTokenSource();
             cts.Cancel();

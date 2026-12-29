@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -10,7 +10,11 @@ using System.Threading.Tasks;
 
 using Bet.Extensions.AzureStorage.Options;
 
-using Microsoft.Azure.Storage.Blob;
+using Azure;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
+using Azure.Storage.Blobs.Specialized;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -25,7 +29,7 @@ namespace Bet.Extensions.AzureStorage
         private readonly IOptionsFactory<StorageAccountOptions> _storageAccountOptionsFactory;
 
         private readonly ILogger<StorageBlob<TOptions>> _logger;
-        private readonly ConcurrentDictionary<string, Lazy<Task<CloudBlobContainer>>> _namedContainers = new ConcurrentDictionary<string, Lazy<Task<CloudBlobContainer>>>();
+        private readonly ConcurrentDictionary<string, Lazy<Task<BlobContainerClient>>> _namedContainers = new ConcurrentDictionary<string, Lazy<Task<BlobContainerClient>>>();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="StorageBlob{TOptions}"/> class.
@@ -38,43 +42,31 @@ namespace Bet.Extensions.AzureStorage
             IOptionsFactory<StorageAccountOptions> storageAccountOptionsFactory,
             ILogger<StorageBlob<TOptions>> logger)
         {
-            _storageBlobOptionsMonitor = storageBlobOptionsMonitor;
-            _storageAccountOptionsFactory = storageAccountOptionsFactory;
+            _storageBlobOptionsMonitor = storageBlobOptionsMonitor ?? throw new ArgumentNullException(nameof(storageBlobOptionsMonitor));
+            _storageAccountOptionsFactory = storageAccountOptionsFactory ?? throw new ArgumentNullException(nameof(storageAccountOptionsFactory));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
         /// <inheritdoc />
-        public async Task<IEnumerable<CloudBlockBlob>> GetAllAsync(
+        public async Task<IEnumerable<BlobItem>> GetAllAsync(
             string named,
             string prefix = "",
             CancellationToken cancellationToken = default)
         {
-            BlobContinuationToken? blobContinuationToken = default;
+            var result = new List<BlobItem>();
 
-            var result = new List<CloudBlockBlob>();
+            var container = await GetNamedContainer(named, cancellationToken).Value;
 
-            do
+            await foreach (var item in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix ?? string.Empty, cancellationToken))
             {
-                var container = await GetNamedContainer(named, cancellationToken).Value;
-                var segment = await container.ListBlobsSegmentedAsync(prefix ?? string.Empty, blobContinuationToken, cancellationToken);
-
-                blobContinuationToken = segment.ContinuationToken;
-
-                foreach (var item in segment.Results)
-                {
-                    if (item is CloudBlockBlob blob && item != null)
-                    {
-                        result.Add(blob);
-                    }
-                }
+                result.Add(item);
             }
-            while (blobContinuationToken != null);
 
             return result;
         }
 
         /// <inheritdoc />
-        public Task<IEnumerable<CloudBlockBlob>> GetAllAsync(
+        public Task<IEnumerable<BlobItem>> GetAllAsync(
             string prefix = "",
             CancellationToken cancellationToken = default)
         {
@@ -117,9 +109,8 @@ namespace Bet.Extensions.AzureStorage
 
             var container = await GetNamedContainer(named, cancellationToken).Value;
 
-            var blob = container.GetBlobReference(blobName);
-            if (blob == null
-                || !await blob.ExistsAsync(cancellationToken))
+            var blob = container.GetBlobClient(blobName);
+            if (!(await blob.ExistsAsync(cancellationToken)).Value)
             {
                 return null;
             }
@@ -128,7 +119,7 @@ namespace Bet.Extensions.AzureStorage
 
             try
             {
-                await blob.DownloadToStreamAsync(stream, cancellationToken);
+                await blob.DownloadToAsync(stream, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -149,7 +140,7 @@ namespace Bet.Extensions.AzureStorage
         }
 
         /// <inheritdoc />
-        public async Task<CloudBlockBlob?> GetBlobAsync(
+        public async Task<BlobClient?> GetBlobAsync(
             string named,
             string blobName,
             CancellationToken cancellationToken = default)
@@ -161,11 +152,11 @@ namespace Bet.Extensions.AzureStorage
 
             var container = await GetNamedContainer(named, cancellationToken).Value;
 
-            return container.GetBlockBlobReference(blobName);
+            return container.GetBlobClient(blobName);
         }
 
         /// <inheritdoc />
-        public Task<CloudBlockBlob?> GetBlobAsync(
+        public Task<BlobClient?> GetBlobAsync(
             string blobName,
             CancellationToken cancellationToken = default)
         {
@@ -212,7 +203,7 @@ namespace Bet.Extensions.AzureStorage
             }
 
             // Assumption: Item was probably serialized (because it was not a simple type), so we now deserialize it.
-            return JsonConvert.DeserializeObject<T>(data);
+            return JsonConvert.DeserializeObject<T>(data)!;
         }
 
         /// <inheritdoc />
@@ -285,20 +276,17 @@ namespace Bet.Extensions.AzureStorage
 
             var container = await GetNamedContainer(named, cancellationToken).Value;
 
-            var blob = container.GetBlockBlobReference(blobId);
-            if (blob == null)
-            {
-                return null;
-            }
+            var blob = container.GetBlobClient(blobId);
 
+            var uploadOptions = new BlobUploadOptions();
             if (!string.IsNullOrWhiteSpace(contentType))
             {
-                blob.Properties.ContentType = contentType;
+                uploadOptions.HttpHeaders = new BlobHttpHeaders { ContentType = contentType };
             }
 
-            await blob.UploadFromStreamAsync(content, cancellationToken);
+            await blob.UploadAsync(content, uploadOptions, cancellationToken);
 
-            return blob.Name;
+            return blobId;
         }
 
         /// <inheritdoc />
@@ -330,7 +318,7 @@ namespace Bet.Extensions.AzureStorage
             if (item.GetType().IsSimpleType())
             {
                 // No need to convert this item to json.
-                data = item.ToString();
+                data = item.ToString() ?? string.Empty;
                 contentType = "text/plain";
             }
             else
@@ -399,31 +387,19 @@ namespace Bet.Extensions.AzureStorage
 
             var container = await GetNamedContainer(named, cancellationToken).Value;
 
-            var blob = container.GetBlockBlobReference(blobId);
-            if (blob == null)
-            {
-                return null;
-            }
+            var blob = container.GetBlobClient(blobId);
+
+            var operation = await blob.StartCopyFromUriAsync(sourceUri, (BlobCopyFromUriOptions?)null, cancellationToken);
+
+            // wait until the server side copy completes.
+            await operation.WaitForCompletionAsync(cancellationToken);
 
             if (!string.IsNullOrWhiteSpace(contentType))
             {
-                blob.Properties.ContentType = contentType;
+                await blob.SetHttpHeadersAsync(new BlobHttpHeaders { ContentType = contentType }, cancellationToken: cancellationToken);
             }
 
-            await blob.StartCopyAsync(sourceUri, cancellationToken);
-
-            var copyInProgress = true;
-            while (copyInProgress)
-            {
-                // wait before we can check the if the copy has completed.
-                await Task.Delay(500, cancellationToken);
-
-                await blob.FetchAttributesAsync(cancellationToken);
-
-                copyInProgress = blob.CopyState.Status == CopyStatus.Pending;
-            }
-
-            return blob.Name;
+            return blobId;
         }
 
         /// <inheritdoc />
@@ -519,15 +495,11 @@ namespace Bet.Extensions.AzureStorage
 
             var container = await GetNamedContainer(named, cancellationToken).Value;
 
-            var blob = container.GetBlockBlobReference(blobName);
-            if (blob != null
-                && await blob.ExistsAsync(cancellationToken))
-            {
-                await blob.DeleteAsync(cancellationToken);
-                return true;
-            }
+            var blob = container.GetBlobClient(blobName);
 
-            return false;
+            var response = await blob.DeleteIfExistsAsync(cancellationToken: cancellationToken);
+
+            return response.Value;
         }
 
         /// <inheritdoc />
@@ -558,7 +530,7 @@ namespace Bet.Extensions.AzureStorage
         }
 
         /// <inheritdoc />
-        public Lazy<Task<CloudBlobContainer>> GetNamedContainer(string named, CancellationToken cancellationToken = default)
+        public Lazy<Task<BlobContainerClient>> GetNamedContainer(string named, CancellationToken cancellationToken = default)
         {
             if (_namedContainers.TryGetValue(named, out var container))
             {
@@ -574,32 +546,31 @@ namespace Bet.Extensions.AzureStorage
 
             var storageOptions = _storageAccountOptionsFactory.Create(options.AccountName);
 
-            var createdContainer = new Lazy<Task<CloudBlobContainer>>(() => CreateCloudBlobContainer(options, storageOptions, cancellationToken));
+            var createdContainer = new Lazy<Task<BlobContainerClient>>(() => CreateBlobContainerClient(options, storageOptions, cancellationToken));
 
             _namedContainers.AddOrUpdate(named, createdContainer, (_, __) => createdContainer);
 
             return createdContainer;
         }
 
-        private async Task<CloudBlobContainer> CreateCloudBlobContainer(
+        private async Task<BlobContainerClient> CreateBlobContainerClient(
             StorageBlobOptions options,
             StorageAccountOptions storageAccountOptions,
             CancellationToken cancellationToken = default)
         {
-            if (storageAccountOptions.CloudStorageAccount == null)
+            if (storageAccountOptions.Account == null)
             {
-                throw new NullReferenceException($"{nameof(storageAccountOptions.CloudStorageAccount)} wasn't created");
+                throw new NullReferenceException($"{nameof(storageAccountOptions.Account)} wasn't created");
             }
 
             var sw = ValueStopwatch.StartNew();
 
-            var cloudStorageAccount = await storageAccountOptions.CloudStorageAccount.Value;
-            var cloudBlobClient = cloudStorageAccount.CreateCloudBlobClient();
+            var account = await storageAccountOptions.Account.Value;
 
-            var cloudBlobContainer = cloudBlobClient.GetContainerReference(options.ContainerName);
+            var container = account.GetBlobContainerClient(options.ContainerName);
 
-            var created = await cloudBlobContainer.CreateIfNotExistsAsync(cancellationToken);
-            if (created)
+            var created = await container.CreateIfNotExistsAsync(options.PublicAccessType, cancellationToken: cancellationToken);
+            if (created != null && created.GetRawResponse().Status == 201)
             {
                 _logger.LogInformation("[Azure Blob] No Azure Blob [{blobName}] found - so one was auto created.", options.ContainerName);
             }
@@ -608,11 +579,9 @@ namespace Bet.Extensions.AzureStorage
                 _logger.LogInformation("[Azure Blob] Using existing Azure Blob:[{blobName}].", options.ContainerName);
             }
 
-            // this stop working...
-            // await cloudBlobContainer.SetPermissionsAsync(new BlobContainerPermissions { PublicAccess = options.PublicAccessType }, cancellationToken);
-            _logger.LogInformation("[Azure Blob][{methodName}] Elapsed: {elapsed}sec", nameof(CreateCloudBlobContainer), sw.GetElapsedTime().TotalSeconds);
+            _logger.LogInformation("[Azure Blob][{methodName}] Elapsed: {elapsed}sec", nameof(CreateBlobContainerClient), sw.GetElapsedTime().TotalSeconds);
 
-            return cloudBlobContainer;
+            return container;
         }
     }
 }

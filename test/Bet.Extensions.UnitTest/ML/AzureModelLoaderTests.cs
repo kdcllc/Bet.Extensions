@@ -114,7 +114,7 @@ namespace Bet.Extensions.UnitTest.ML
         {
             var blob = new Mock<IStorageBlob<StorageBlobOptions>>();
             blob.Setup(b => b.GetBlobAsync("spam", "spam.zip", It.IsAny<CancellationToken>()))
-                .ReturnsAsync((Microsoft.Azure.Storage.Blob.CloudBlockBlob?)null);
+                .ReturnsAsync((Azure.Storage.Blobs.BlobClient?)null);
             using var loader = new AzureStorageModelLoader(blob.Object, NullLogger<AzureStorageModelLoader>.Instance);
 
             loader.Setup(new ModelLoderFileOptions
@@ -178,7 +178,7 @@ namespace Bet.Extensions.UnitTest.ML
         {
             var blob = new Mock<IStorageBlob<StorageBlobOptions>>();
             blob.Setup(b => b.GetBlobAsync("spam", "spam.zip", It.IsAny<CancellationToken>()))
-                .ReturnsAsync((Microsoft.Azure.Storage.Blob.CloudBlockBlob?)null);
+                .ReturnsAsync((Azure.Storage.Blobs.BlobClient?)null);
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddSingleton(blob.Object);

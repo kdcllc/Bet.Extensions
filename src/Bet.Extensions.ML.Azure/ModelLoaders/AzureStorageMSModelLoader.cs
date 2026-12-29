@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -104,8 +104,8 @@ namespace Bet.Extensions.ML
 
                 if (blob != null)
                 {
-                    await blob.FetchAttributesAsync();
-                    etag = blob.Properties.ETag;
+                    var properties = await blob.GetPropertiesAsync(cancellationToken: cancellation.Token);
+                    etag = properties.Value.ETag.ToString();
                 }
 
                 if (_eTag != etag)

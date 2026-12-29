@@ -4,11 +4,13 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
 
+using Azure;
+using Azure.Data.Tables;
+using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
+
 using Bet.Extensions.AzureStorage.Options;
 
-using Microsoft.Azure.Cosmos.Table;
-using Microsoft.Azure.Storage.Blob;
-using Microsoft.Azure.Storage.Queue;
 using Microsoft.Extensions.Options;
 
 using Moq;
@@ -18,8 +20,16 @@ namespace Bet.Extensions.UnitTest.AzureStorage
     /// <summary>
     /// Test entity used by the table tests.
     /// </summary>
-    public class TestEntity : TableEntity
+    public class TestEntity : ITableEntity
     {
+        public string PartitionKey { get; set; } = string.Empty;
+
+        public string RowKey { get; set; } = string.Empty;
+
+        public DateTimeOffset? Timestamp { get; set; }
+
+        public ETag ETag { get; set; }
+
         public string Value { get; set; } = string.Empty;
     }
 
@@ -36,8 +46,6 @@ namespace Bet.Extensions.UnitTest.AzureStorage
     internal static class StorageTestHelpers
     {
         public const string DevConnectionString = "UseDevelopmentStorage=true";
-
-        public static Uri BlobUri(string path) => new Uri("http://127.0.0.1:10000/devstoreaccount1/" + path);
 
         public static Mock<IOptionsMonitor<T>> Monitor<T>(T options)
             where T : class
@@ -61,54 +69,71 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             dict[key] = value;
         }
 
-        public static BlobResultSegment BlobSegment(IEnumerable<IListBlobItem> items, BlobContinuationToken? token)
+        /// <summary>
+        /// Builds account options whose Azure clients are mocks (no network).
+        /// </summary>
+        public static StorageAccountOptions AccountOptions(Mock<StorageAccountClients> clients)
         {
-            return (BlobResultSegment)Activator.CreateInstance(
-                typeof(BlobResultSegment),
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
-                null,
-                new object?[] { items, token },
-                null)!;
+            return new StorageAccountOptions
+            {
+                Account = new Lazy<Task<StorageAccountClients>>(() => Task.FromResult(clients.Object)),
+            };
         }
 
-        public static TableQuerySegment<T> TableSegment<T>(List<T> items, TableContinuationToken? token)
-            where T : ITableEntity, new()
+        public static Response RawResponse(int status = 200)
         {
-            var segment = (TableQuerySegment<T>)Activator.CreateInstance(
-                typeof(TableQuerySegment<T>),
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
-                null,
-                new object[] { items },
-                null)!;
-
-            var setter = typeof(TableQuerySegment<T>).GetProperty("ContinuationToken")!.GetSetMethod(true)!;
-            setter.Invoke(segment, new object?[] { token });
-
-            return segment;
+            var response = new Mock<Response>();
+            response.SetupGet(r => r.Status).Returns(status);
+            return response.Object;
         }
 
-        public static Mock<CloudBlockBlob> Blob(string path)
+        public static Response<T> Resp<T>(T value, int status = 200) => Response.FromValue(value, RawResponse(status));
+
+        public static NullableResponse<T> Nullable<T>(T? value)
+            where T : class
         {
-            var blob = new Mock<CloudBlockBlob>(BlobUri(path));
-            blob.Setup(b => b.Name).Returns(path.Substring(path.IndexOf('/') + 1));
+            var mock = new Mock<NullableResponse<T>>();
+            mock.SetupGet(r => r.HasValue).Returns(value != null);
+            mock.SetupGet(r => r.Value).Returns(value!);
+            mock.Setup(r => r.GetRawResponse()).Returns(RawResponse());
+            return mock.Object;
+        }
+
+        public static Mock<BlobClient> Blob(string name)
+        {
+            var blob = new Mock<BlobClient>();
+            blob.SetupGet(b => b.Name).Returns(name);
             return blob;
         }
 
-        public static Mock<CloudBlobContainer> Container()
+        public static Mock<BlobContainerClient> Container() => new Mock<BlobContainerClient>();
+
+        public static Mock<QueueClient> Queue() => new Mock<QueueClient>();
+
+        public static Mock<TableClient> Table() => new Mock<TableClient>();
+
+        public static AsyncPageable<T> AsyncPages<T>(params IReadOnlyList<T>[] pages)
+            where T : notnull
         {
-            return new Mock<CloudBlobContainer>(BlobUri("container"));
+            var list = new List<Page<T>>();
+            for (var i = 0; i < pages.Length; i++)
+            {
+                list.Add(Page<T>.FromValues(pages[i], i < pages.Length - 1 ? "next" + i : null, RawResponse()));
+            }
+
+            return AsyncPageable<T>.FromPages(list);
         }
 
-        public static Mock<CloudQueue> Queue()
+        public static Pageable<T> Pages<T>(params IReadOnlyList<T>[] pages)
+            where T : notnull
         {
-            return new Mock<CloudQueue>(new Uri("http://127.0.0.1:10001/devstoreaccount1/queue"));
-        }
+            var list = new List<Page<T>>();
+            for (var i = 0; i < pages.Length; i++)
+            {
+                list.Add(Page<T>.FromValues(pages[i], i < pages.Length - 1 ? "next" + i : null, RawResponse()));
+            }
 
-        public static Mock<CloudTable> Table()
-        {
-            return new Mock<CloudTable>(
-                new Uri("http://127.0.0.1:10002/devstoreaccount1/tbl"),
-                new TableClientConfiguration());
+            return Pageable<T>.FromPages(list);
         }
 
         public static Task<T> Done<T>(T value) => Task.FromResult(value);

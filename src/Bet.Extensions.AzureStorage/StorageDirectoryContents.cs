@@ -1,27 +1,29 @@
-﻿using System.Collections;
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
-using Microsoft.Azure.Storage.Blob;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
+
 using Microsoft.Extensions.FileProviders;
 
 namespace Bet.Extensions.AzureStorage
 {
     public class StorageDirectoryContents : IDirectoryContents
     {
-        private readonly List<IListBlobItem> _blobs = new List<IListBlobItem>();
+        private readonly List<BlobHierarchyItem> _blobs = new List<BlobHierarchyItem>();
+        private readonly BlobContainerClient _container;
 
-        public StorageDirectoryContents(CloudBlobDirectory blob)
+        public StorageDirectoryContents(BlobContainerClient container, string prefix)
         {
-            BlobContinuationToken? continuationToken = null;
+            _container = container ?? throw new ArgumentNullException(nameof(container));
 
-            do
-            {
-                var response = blob.ListBlobsSegmented(continuationToken);
-                continuationToken = response.ContinuationToken;
-                _blobs.AddRange(response.Results);
-            }
-            while (continuationToken != null);
+            var normalized = string.IsNullOrEmpty(prefix) ? string.Empty : prefix.TrimEnd('/') + "/";
+
+            // the Pageable handles continuation tokens.
+            _blobs.AddRange(container.GetBlobsByHierarchy(BlobTraits.None, BlobStates.None, "/", normalized));
+
             Exists = _blobs.Count > 0;
         }
 
@@ -29,7 +31,7 @@ namespace Bet.Extensions.AzureStorage
 
         public IEnumerator<IFileInfo> GetEnumerator()
         {
-            return _blobs.Select(blob => new StorageFileInfo(blob)).GetEnumerator();
+            return _blobs.Select(blob => (IFileInfo)new StorageFileInfo(_container, blob)).GetEnumerator();
         }
 
         IEnumerator IEnumerable.GetEnumerator()

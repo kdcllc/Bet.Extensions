@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -6,9 +6,11 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Azure.Storage.Queues;
+using Azure.Storage.Queues.Models;
+
 using Bet.Extensions.AzureStorage.Options;
 
-using Microsoft.Azure.Storage.Queue;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -22,7 +24,7 @@ namespace Bet.Extensions.AzureStorage
         private readonly IOptionsMonitor<TOptions> _storageQueueOptionsMonitor;
         private readonly IOptionsFactory<StorageAccountOptions> _storageAccountOptionsFactory;
         private readonly ILogger<StorageQueue<TOptions>> _logger;
-        private readonly ConcurrentDictionary<string, Lazy<Task<CloudQueue>>> _namedQueues = new ConcurrentDictionary<string, Lazy<Task<CloudQueue>>>();
+        private readonly ConcurrentDictionary<string, Lazy<Task<QueueClient>>> _namedQueues = new ConcurrentDictionary<string, Lazy<Task<QueueClient>>>();
 
         public StorageQueue(
             IOptionsMonitor<TOptions> storageQueueOptionsMonitor,
@@ -37,7 +39,7 @@ namespace Bet.Extensions.AzureStorage
         /// <inheritdoc />
         public async Task SendAsync(
             string named,
-            CloudQueueMessage message,
+            BinaryData message,
             CancellationToken cancellationToken = default)
         {
             if (message == null)
@@ -46,12 +48,12 @@ namespace Bet.Extensions.AzureStorage
             }
 
             var queue = await GetNamedQueue(named, cancellationToken).Value;
-            await queue.AddMessageAsync(message, cancellationToken);
+            await queue.SendMessageAsync(message, cancellationToken: cancellationToken);
         }
 
         /// <inheritdoc />
         public async Task SendAsync(
-            CloudQueueMessage message,
+            BinaryData message,
             CancellationToken cancellationToken = default)
         {
             await SendAsync(string.Empty, message, cancellationToken);
@@ -68,13 +70,13 @@ namespace Bet.Extensions.AzureStorage
                 throw new ArgumentNullException(nameof(message));
             }
 
-            if (message is CloudQueueMessage inst)
+            if (message is BinaryData inst)
             {
                 await SendAsync(named, inst, cancellationToken);
             }
             else
             {
-                await SendAsync(named, new CloudQueueMessage(JsonConvert.SerializeObject(message)), cancellationToken);
+                await SendAsync(named, BinaryData.FromString(JsonConvert.SerializeObject(message)), cancellationToken);
             }
         }
 
@@ -87,7 +89,7 @@ namespace Bet.Extensions.AzureStorage
         }
 
         /// <inheritdoc />
-        public async Task<CloudQueueMessage?> GetAsync(
+        public async Task<QueueMessage?> GetAsync(
             string named,
             bool shouldDelete = false,
             TimeSpan? visibilityTimeout = null,
@@ -97,19 +99,21 @@ namespace Bet.Extensions.AzureStorage
 
             var queue = await GetNamedQueue(named, cancellationToken).Value;
 
-            var returned = await queue.GetMessageAsync(visibilityTimeout, null, null, cancellationToken);
+            var response = await queue.ReceiveMessageAsync(visibilityTimeout, cancellationToken);
+
+            var returned = response?.Value;
 
             if (shouldDelete
                 && returned != null)
             {
-                await queue.DeleteMessageAsync(returned, cancellationToken);
+                await queue.DeleteMessageAsync(returned.MessageId, returned.PopReceipt, cancellationToken);
             }
 
             return returned;
         }
 
         /// <inheritdoc />
-        public async Task<CloudQueueMessage?> GetAsync(
+        public async Task<QueueMessage?> GetAsync(
             bool shouldDelete = false,
             TimeSpan? visibilityTimeout = null,
             CancellationToken cancellationToken = default)
@@ -128,7 +132,7 @@ namespace Bet.Extensions.AzureStorage
 
             if (message != null)
             {
-                return JsonConvert.DeserializeObject<T>(message.AsString);
+                return JsonConvert.DeserializeObject<T>(message.Body.ToString())!;
             }
 
             return default!;
@@ -144,7 +148,7 @@ namespace Bet.Extensions.AzureStorage
         }
 
         /// <inheritdoc />
-        public async Task<IEnumerable<CloudQueueMessage>?> GetManyAsync(
+        public async Task<IEnumerable<QueueMessage>?> GetManyAsync(
             string named,
             int messageCount = 5,
             bool shouldDelete = false,
@@ -160,14 +164,16 @@ namespace Bet.Extensions.AzureStorage
 
             var queue = await GetNamedQueue(named, cancellationToken).Value;
 
-            var retuned = await queue.GetMessagesAsync(messageCount, visibilityTimeout, null, null, cancellationToken);
+            var response = await queue.ReceiveMessagesAsync(messageCount, visibilityTimeout, cancellationToken);
+
+            var retuned = response?.Value;
 
             if (shouldDelete
                 && retuned != null)
             {
                 foreach (var message in retuned)
                 {
-                    await queue.DeleteMessageAsync(message, cancellationToken);
+                    await queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cancellationToken);
                 }
             }
 
@@ -175,7 +181,7 @@ namespace Bet.Extensions.AzureStorage
         }
 
         /// <inheritdoc />
-        public async Task<IEnumerable<CloudQueueMessage>?> GetManyAsync(
+        public async Task<IEnumerable<QueueMessage>?> GetManyAsync(
             int messageCount = 5,
             bool shouldDelete = false,
             TimeSpan? visibilityTimeout = null,
@@ -194,7 +200,7 @@ namespace Bet.Extensions.AzureStorage
         {
             var returned = await GetManyAsync(named, messageCount, shouldDelete, visibilityTimeout, cancellationToken);
 
-            return returned?.Select(m => JsonConvert.DeserializeObject<T>(m.AsString));
+            return returned?.Select(m => JsonConvert.DeserializeObject<T>(m.Body.ToString())!);
         }
 
         /// <inheritdoc />
@@ -210,7 +216,7 @@ namespace Bet.Extensions.AzureStorage
         /// <inheritdoc />
         public async Task DeleteAsync(
             string named,
-            CloudQueueMessage message,
+            QueueMessage message,
             CancellationToken cancellationToken = default)
         {
             if (message == null)
@@ -220,12 +226,12 @@ namespace Bet.Extensions.AzureStorage
 
             var queue = await GetNamedQueue(named, cancellationToken).Value;
 
-            await queue.DeleteMessageAsync(message, cancellationToken);
+            await queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cancellationToken);
         }
 
         /// <inheritdoc />
         public async Task DeleteAsync(
-            CloudQueueMessage message,
+            QueueMessage message,
             CancellationToken cancellationToken = default)
         {
             await DeleteAsync(string.Empty, message, cancellationToken);
@@ -238,7 +244,7 @@ namespace Bet.Extensions.AzureStorage
         {
             var queue = await GetNamedQueue(named, cancellationToken).Value;
 
-            await queue.ClearAsync(cancellationToken);
+            await queue.ClearMessagesAsync(cancellationToken);
         }
 
         /// <inheritdoc />
@@ -249,18 +255,18 @@ namespace Bet.Extensions.AzureStorage
         }
 
         /// <inheritdoc />
-        public async Task<IEnumerable<CloudQueueMessage>> PeekAsync(
+        public async Task<IEnumerable<PeekedMessage>> PeekAsync(
             string named,
             int count = 1,
             CancellationToken cancellationToken = default)
         {
             var queue = await GetNamedQueue(named, cancellationToken).Value;
 
-            return await queue.PeekMessagesAsync(count, cancellationToken);
+            return (await queue.PeekMessagesAsync(count, cancellationToken)).Value;
         }
 
         /// <inheritdoc />
-        public async Task<IEnumerable<CloudQueueMessage>> PeekAsync(
+        public async Task<IEnumerable<PeekedMessage>> PeekAsync(
             int count = 1,
             CancellationToken cancellationToken = default)
         {
@@ -275,7 +281,7 @@ namespace Bet.Extensions.AzureStorage
         {
             var returned = await PeekAsync(named, count, cancellationToken);
 
-            return returned?.Select(m => JsonConvert.DeserializeObject<T>(m.AsString));
+            return returned?.Select(m => JsonConvert.DeserializeObject<T>(m.Body.ToString())!);
         }
 
         /// <inheritdoc />
@@ -301,7 +307,7 @@ namespace Bet.Extensions.AzureStorage
         }
 
         /// <inheritdoc />
-        public Lazy<Task<CloudQueue>> GetNamedQueue(string queueName, CancellationToken cancellationToken = default)
+        public Lazy<Task<QueueClient>> GetNamedQueue(string queueName, CancellationToken cancellationToken = default)
         {
             if (_namedQueues.TryGetValue(queueName, out var container))
             {
@@ -311,32 +317,32 @@ namespace Bet.Extensions.AzureStorage
             var options = _storageQueueOptionsMonitor.Get(queueName);
             var storageOptions = _storageAccountOptionsFactory.Create(options.AccountName);
 
-            var createdQueue = new Lazy<Task<CloudQueue>>(() => CreateCloudQueue(options, storageOptions, cancellationToken));
+            var createdQueue = new Lazy<Task<QueueClient>>(() => CreateQueueClient(options, storageOptions, cancellationToken));
 
             _namedQueues.AddOrUpdate(queueName, createdQueue, (_, __) => createdQueue);
 
             return createdQueue;
         }
 
-        private async Task<CloudQueue> CreateCloudQueue(
+        private async Task<QueueClient> CreateQueueClient(
             StorageQueueOptions options,
             StorageAccountOptions storageAccountOptions,
             CancellationToken cancellationToken = default)
         {
-            if (storageAccountOptions.CloudStorageAccount == null)
+            if (storageAccountOptions.Account == null)
             {
-                throw new NullReferenceException($"{nameof(storageAccountOptions.CloudStorageAccount)} wasn't created");
+                throw new NullReferenceException($"{nameof(storageAccountOptions.Account)} wasn't created");
             }
 
             var sw = ValueStopwatch.StartNew();
 
-            var cloudStorageAccount = await storageAccountOptions.CloudStorageAccount.Value;
+            var account = await storageAccountOptions.Account.Value;
 
-            var cloudQueueClient = cloudStorageAccount.CreateCloudQueueClient();
+            var queue = account.GetQueueClient(options.QueueName);
 
-            var queue = cloudQueueClient.GetQueueReference(options.QueueName);
+            var response = await queue.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
 
-            var created = await queue.CreateIfNotExistsAsync(cancellationToken);
+            var created = response != null && response.Status == 201;
 
             if (created)
             {
@@ -347,7 +353,7 @@ namespace Bet.Extensions.AzureStorage
                 _logger.LogInformation("[Azure Queue] Using existing Azure Queue:[{queueName}].", options.QueueName);
             }
 
-            _logger.LogInformation("[Azure Blob][{methodName}] Elapsed: {elapsed}sec", nameof(CreateCloudQueue), sw.GetElapsedTime().TotalSeconds);
+            _logger.LogInformation("[Azure Blob][{methodName}] Elapsed: {elapsed}sec", nameof(CreateQueueClient), sw.GetElapsedTime().TotalSeconds);
 
             return queue;
         }

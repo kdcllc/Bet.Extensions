@@ -1,15 +1,18 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Azure;
+using Azure.Data.Tables;
 
 using Bet.Extensions.AzureStorage.Options;
 using Bet.Extensions.Logging;
 
-using Microsoft.Azure.Cosmos.Table;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -21,7 +24,7 @@ namespace Bet.Extensions.AzureStorage
         private readonly ILogger<StorageTable<TOptions>> _logger;
         private readonly ExecutionLogger _executionLogger;
 
-        private readonly ConcurrentDictionary<string, Task<CloudTable>> _namedTables = new ConcurrentDictionary<string, Task<CloudTable>>();
+        private readonly ConcurrentDictionary<string, Task<TableClient>> _namedTables = new ConcurrentDictionary<string, Task<TableClient>>();
         private readonly IOptionsMonitor<TOptions> _storageTableOptionsMonitor;
         private readonly IOptionsMonitor<StorageAccountOptions> _storageAccountOptionsMonitor;
 
@@ -38,11 +41,11 @@ namespace Bet.Extensions.AzureStorage
         }
 
         /// <inheritdoc />
-        public Task<IEnumerable<TableBatchResult>> BatchInsertOrUpdateAsync<T>(
+        public Task<IEnumerable<Response<IReadOnlyList<Response>>>> BatchInsertOrUpdateAsync<T>(
             string named,
             IEnumerable<T> entities,
             int batchSize = 100,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
             if (entities == null)
             {
@@ -55,53 +58,38 @@ namespace Bet.Extensions.AzureStorage
             }
 
             return _executionLogger.ExecuteAndLogAsync(
-                async () => await BatchInsertOrUpdateInternalAsync(named, entities, batchSize, cancellationToken),
+                async () =>
+                {
+                    var table = await GetNamedTable(named, cancellationToken);
+                    return await table.SubmitBatchAsync(entities, TableTransactionActionType.UpsertMerge, batchSize, cancellationToken);
+                },
                 nameof(BatchInsertOrUpdateAsync));
         }
 
-        /// <inheritdoc />
-        public async Task<IEnumerable<TableBatchResult>> DeleteBatchAsync<T>(
+        public async Task<IEnumerable<Response<IReadOnlyList<Response>>>> DeleteBatchAsync<T>(
             string named,
-            TableQuery<T> query,
+            Expression<Func<T, bool>> filter,
             int batchSize = 100,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
-            var tasks = new List<Task<TableBatchResult>>();
-
             var table = await GetNamedTable(named, cancellationToken);
 
-            var entities = await table.ExecuteQueryAsync<T>(query, cancellationToken);
-            var offset = 0;
-            while (offset < entities.Count)
-            {
-                var batch = new TableBatchOperation();
+            var entities = await table.ExecuteQueryAsync(filter, null, cancellationToken);
 
-                var rows = entities.Skip(offset).Take(batchSize).ToList();
-                rows.ForEach(row => batch.Delete(row));
-
-                var result = table.ExecuteBatchAsync(batch, cancellationToken);
-
-                tasks.Add(result);
-
-                offset += rows.Count;
-            }
-
-            return await Task.WhenAll(tasks);
+            return await table.SubmitBatchAsync(entities, TableTransactionActionType.Delete, batchSize, cancellationToken);
         }
 
-        /// <inheritdoc />
-        public Task<IEnumerable<TableBatchResult>> DeleteBatchAsync<T>(
-            TableQuery<T> query,
+        public Task<IEnumerable<Response<IReadOnlyList<Response>>>> DeleteBatchAsync<T>(
+            Expression<Func<T, bool>> filter,
             int batchSize = 100,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
-            return DeleteBatchAsync<T>(string.Empty, query, batchSize, cancellationToken);
+            return DeleteBatchAsync<T>(string.Empty, filter, batchSize, cancellationToken);
         }
 
-        /// <inheritdoc />
-        public async Task<TableResult> DeleteAsync(
+        public async Task<Response> DeleteAsync(
             string named,
-            TableEntity entity,
+            ITableEntity entity,
             CancellationToken cancellationToken = default)
         {
             var table = await GetNamedTable(named, cancellationToken);
@@ -111,34 +99,56 @@ namespace Bet.Extensions.AzureStorage
                 nameof(DeleteAsync));
         }
 
-        /// <inheritdoc />
         public async Task<IList<T>> QueryAsync<T>(
             string named,
-            TableQuery<T> query,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            Expression<Func<T, bool>> filter,
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
             var table = await GetNamedTable(named, cancellationToken);
 
             return await _executionLogger.ExecuteAndLogAsync(
-                async () => await table.ExecuteQueryAsync(query, cancellationToken),
+                async () => await table.ExecuteQueryAsync(filter, null, cancellationToken),
                 nameof(QueryAsync));
         }
 
-        /// <inheritdoc />
         public async Task<IList<T>> QueryAsync<T>(
             string named,
-            TableQuery<T> query,
+            string? filter,
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
+        {
+            var table = await GetNamedTable(named, cancellationToken);
+
+            return await _executionLogger.ExecuteAndLogAsync(
+                async () => await table.ExecuteQueryAsync<T>(filter, null, cancellationToken),
+                nameof(QueryAsync));
+        }
+
+        public async Task<IList<T>> QueryAsync<T>(
+            string name,
+            Expression<Func<T, bool>> filter,
             Func<T, T> processResult,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
-            var table = await GetNamedTable(named, cancellationToken);
+            var table = await GetNamedTable(name, cancellationToken);
 
             return await _executionLogger.ExecuteAndLogAsync(
-                async () => await table.ForEachQueryResultAsync(query, processResult, cancellationToken),
+                async () => await table.ForEachQueryResultAsync(filter, processResult, null, cancellationToken),
                 nameof(QueryAsync));
         }
 
-        /// <inheritdoc />
+        public async Task<IList<T>> QueryAsync<T>(
+            string name,
+            string? filter,
+            Func<T, T> processResult,
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
+        {
+            var table = await GetNamedTable(name, cancellationToken);
+
+            return await _executionLogger.ExecuteAndLogAsync(
+                async () => await table.ForEachQueryResultAsync(filter, processResult, null, cancellationToken),
+                nameof(QueryAsync));
+        }
+
         public async Task<bool> ExistsAsync(
             string named,
             string partitionKey,
@@ -148,37 +158,28 @@ namespace Bet.Extensions.AzureStorage
             var table = await GetNamedTable(named, cancellationToken);
 
             return await _executionLogger.ExecuteAndLogAsync(
-                async () =>
-                {
-                    var retrieveOperation = TableOperation.Retrieve(partitionKey, rowkey);
-                    return (await table.ExecuteAsync(retrieveOperation, cancellationToken)).Result != null;
-                },
+                async () => (await table.GetEntityIfExistsAsync<TableEntity>(partitionKey, rowkey, null, cancellationToken)).HasValue,
                 nameof(ExistsAsync));
         }
 
-        /// <inheritdoc />
         public async Task<bool> ExistsAsync<T>(
             string named,
             T entity,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
-            var table = await GetNamedTable(named, cancellationToken);
+            if (entity == null)
+            {
+                throw new ArgumentNullException(nameof(entity));
+            }
 
-            return await _executionLogger.ExecuteAndLogAsync(
-                async () =>
-                {
-                    var retrieveOperation = TableOperation.Retrieve(entity.PartitionKey, entity.RowKey);
-                    return (await table.ExecuteAsync(retrieveOperation, cancellationToken)).Result != null;
-                },
-                nameof(ExistsAsync));
+            return await ExistsAsync(named, entity.PartitionKey, entity.RowKey, cancellationToken);
         }
 
-        /// <inheritdoc />
-        public async Task<T> GetAsync<T>(
+        public async Task<T?> GetAsync<T>(
             string named,
             string partitionKey,
             string rowKey,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
             var table = await GetNamedTable(named, cancellationToken);
 
@@ -187,11 +188,10 @@ namespace Bet.Extensions.AzureStorage
                 nameof(GetAsync));
         }
 
-        /// <inheritdoc />
         public async Task<T> InsertAsync<T>(
             string named,
             T entity,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
             var table = await GetNamedTable(named, cancellationToken);
 
@@ -200,11 +200,10 @@ namespace Bet.Extensions.AzureStorage
                 nameof(InsertAsync));
         }
 
-        /// <inheritdoc />
         public async Task<T> InsertOrReplaceAsync<T>(
             string named,
             T entity,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
             var table = await GetNamedTable(named, cancellationToken);
 
@@ -213,11 +212,10 @@ namespace Bet.Extensions.AzureStorage
                nameof(InsertOrReplaceAsync));
         }
 
-        /// <inheritdoc />
         public async Task<T> InsertOrUpdateAsync<T>(
             string named,
             T entity,
-            CancellationToken cancellationToken = default) where T : ITableEntity, new()
+            CancellationToken cancellationToken = default) where T : class, ITableEntity, new()
         {
             var table = await GetNamedTable(named, cancellationToken);
 
@@ -226,7 +224,7 @@ namespace Bet.Extensions.AzureStorage
                nameof(InsertOrUpdateAsync));
         }
 
-        public Task<CloudTable> GetNamedTable(string namedTable, CancellationToken cancellationToken = default)
+        public Task<TableClient> GetNamedTable(string namedTable, CancellationToken cancellationToken = default)
         {
             if (_namedTables.TryGetValue(namedTable, out var container))
             {
@@ -236,56 +234,31 @@ namespace Bet.Extensions.AzureStorage
             var options = _storageTableOptionsMonitor.Get(namedTable);
             var storageOptions = _storageAccountOptionsMonitor.Get(options.AccountName);
 
-            var createdContainer = Task.Run(() => CreateOrGetBlobTable(options, storageOptions, cancellationToken));
+            var createdContainer = Task.Run(() => CreateOrGetTable(options, storageOptions, cancellationToken));
 
             _namedTables.AddOrUpdate(namedTable, createdContainer, (_, __) => createdContainer);
 
             return createdContainer;
         }
 
-        private async Task<IEnumerable<TableBatchResult>> BatchInsertOrUpdateInternalAsync<T>(
-            string named,
-            IEnumerable<T> entities,
-            int batchSize,
-            CancellationToken cancellationToken) where T : ITableEntity, new()
-        {
-            var tasks = new List<Task<TableBatchResult>>();
-
-            var table = await GetNamedTable(named, cancellationToken);
-
-            var offset = 0;
-
-            while (offset < entities.Count())
-            {
-                var rows = entities.Skip(offset).Take(batchSize).ToList();
-
-                var result = table.BatchInsertOrUpdateAsync<T>(rows, cancellationToken);
-
-                tasks.Add(result);
-                offset += rows.Count;
-            }
-
-            return await Task.WhenAll(tasks);
-        }
-
-        private async Task<CloudTable> CreateOrGetBlobTable(
+        private async Task<TableClient> CreateOrGetTable(
             StorageTableOptions options,
             StorageAccountOptions storageOptions,
             CancellationToken cancellationToken = default)
         {
-            var sw = ValueStopwatch.StartNew();
-
-            var storageAccount = CreateStorageAccountFromConnectionString(storageOptions.ConnectionString);
-
-            if (storageAccount == null)
+            if (storageOptions.Account == null)
             {
-                throw new NullReferenceException($"{nameof(storageAccount)} wasn't created please make sure Connection String is provided.");
+                throw new NullReferenceException($"{nameof(storageOptions.Account)} wasn't created please make sure the storage account is configured.");
             }
 
-            var tableClient = storageAccount.CreateCloudTableClient(new TableClientConfiguration());
+            var sw = ValueStopwatch.StartNew();
 
-            var table = tableClient.GetTableReference(options.TableName);
-            if (await table.CreateIfNotExistsAsync(cancellationToken))
+            var account = await storageOptions.Account.Value;
+
+            var table = account.GetTableClient(options.TableName);
+
+            var response = await table.CreateIfNotExistsAsync(cancellationToken);
+            if (response?.Value != null)
             {
                 _logger.LogInformation("[Azure Table] No Azure Table [{tableName}] found - so one was auto created.", options.TableName);
             }
@@ -294,26 +267,9 @@ namespace Bet.Extensions.AzureStorage
                 _logger.LogInformation("[Azure Table] Using existing Azure Table:[{tableName}].", options.TableName);
             }
 
-            _logger.LogInformation("[Azure Table][{methodName}] Elapsed: {seconds}sec", nameof(CreateOrGetBlobTable), sw.GetElapsedTime().TotalSeconds);
+            _logger.LogInformation("[Azure Table][{methodName}] Elapsed: {seconds}sec", nameof(CreateOrGetTable), sw.GetElapsedTime().TotalSeconds);
 
             return table;
-        }
-
-        private CloudStorageAccount? CreateStorageAccountFromConnectionString(string storageConnectionString)
-        {
-            try
-            {
-                if (CloudStorageAccount.TryParse(storageConnectionString, out var storageAccount))
-                {
-                    return storageAccount;
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex.Message);
-            }
-
-            return null;
         }
     }
 }

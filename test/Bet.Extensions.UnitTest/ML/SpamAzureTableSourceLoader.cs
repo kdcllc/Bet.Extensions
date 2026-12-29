@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -8,7 +8,6 @@ using Bet.Extensions.AzureStorage.Options;
 using Bet.Extensions.ML.DataLoaders.SourceLoaders;
 using Bet.Extensions.ML.Spam.Models;
 
-using Microsoft.Azure.Cosmos.Table;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Bet.Extensions.UnitTest.ML
@@ -23,9 +22,7 @@ namespace Bet.Extensions.UnitTest.ML
 
             var table = Serviceprovider.GetRequiredService<IStorageTable<StorageTableOptions>>();
 
-            var query = new TableQuery<SpamEntity>();
-
-            var queryResults = table.QueryAsync<SpamEntity>(ModelName, query, CancellationToken.None)
+            var queryResults = table.QueryAsync<SpamEntity>(ModelName, (string?)null, CancellationToken.None)
                 .ConfigureAwait(false).GetAwaiter().GetResult();
 
             var results = queryResults.Select(row =>
