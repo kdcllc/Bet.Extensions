@@ -4,29 +4,27 @@
 #               - demo for ML.NET building models for SentimentModel
 #               - Azure Key Vault
 #               - Azure Blob Storage
-#               - Azure OpenTelemetry
+#               - OpenTelemetry
 #
 # NOTE:         Please run commands from root of the solution.
 #
-# BUILD:        docker build --rm -f "src\Bet.Hosting.Sample\Dockerfile" -t kdcllc/bet:hosting .
-#
+# BUILD:        docker build --rm -f "src/Bet.Hosting.Sample/Dockerfile" -t kdcllc/bet:hosting .
 #
 # RUN:          docker run -d --name bet.hosting.sample kdcllc/bet:hosting --runAsCronJob=false
 #               docker push kdcllc/bet:hosting
 #
+# NOTE:         PublishTrimmed is not used because ML.NET relies on reflection.
 #------------------------------------------------------------------------------------------------------------------------
-ARG SOLUTION_BASE=false
-ARG NUGET_RESTORE=-v=q
-ARG RUNTESTS=false
-ARG VERBOSE=false
-ARG PROJECT_PATH=/src/Bet.Hosting.Sample/Bet.Hosting.Sample.csproj
+ARG PROJECT_PATH=src/Bet.Hosting.Sample/Bet.Hosting.Sample.csproj
 
-FROM kdcllc/dotnet-sdk:10.0-alpine as builder
-RUN dotnet publish  "./src/Bet.Hosting.Sample/Bet.Hosting.Sample.csproj" -r linux-musl-x64 -o out --self-contained true /p:PublishTrimmed=true
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS builder
+ARG PROJECT_PATH
+WORKDIR /src
+COPY . .
+RUN dotnet publish "${PROJECT_PATH}" -c Release -r linux-musl-x64 --self-contained true -o /app/out
 
-# https://hub.docker.com/_/microsoft-dotnet-core-aspnet/
+# https://hub.docker.com/_/microsoft-dotnet-runtime-deps/
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine AS runtime
 WORKDIR /app
-
 COPY --from=builder /app/out ./
 ENTRYPOINT ["./Bet.Hosting.Sample"]

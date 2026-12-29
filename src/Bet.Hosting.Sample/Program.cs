@@ -67,6 +67,7 @@ namespace Bet.Hosting.Sample
 
                     // Azure Key Vault is off unless AzureVault:BaseUrl is configured, so the sample runs offline.
                     var configuration = configBuilder.Build();
+
                     if (!string.IsNullOrWhiteSpace(configuration["AzureVault:BaseUrl"]))
                     {
                         configuration = configBuilder.AddAzureKeyVault(
@@ -95,11 +96,11 @@ namespace Bet.Hosting.Sample
                             // OpenTelemetry export (Azure Monitor and/or OTLP) is enabled by the 'OpenTelemetry' section.
                             .AddOpenTelemetry(hostingContext.Configuration);
                 })
-                .ConfigureServices(services =>
+                .ConfigureServices((hostContext, services) =>
                 {
                     if (runAsCronJob)
                     {
-                        services.AddMachineLearningModels();
+                        services.AddMachineLearningModels(hostContext.Configuration);
                     }
                     else
                     {
@@ -118,7 +119,7 @@ namespace Bet.Hosting.Sample
                                 .AddLoggerPublisher();
 
                         // adds ML.NET model generations every 30 mins.
-                        services.AddMachineLearningHostedService();
+                        services.AddMachineLearningHostedService(hostContext.Configuration);
                     }
                 });
         }

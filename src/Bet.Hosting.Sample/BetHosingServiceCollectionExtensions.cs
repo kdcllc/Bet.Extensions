@@ -2,8 +2,10 @@
 
 using Bet.Extensions.Hosting.Hosted;
 using Bet.Extensions.ML.Azure.ModelLoaders;
+using Bet.Extensions.ML.DataLoaders.ModelLoaders;
 using Bet.Extensions.ML.ModelCreation.Services;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Extensions.DependencyInjection
@@ -15,9 +17,9 @@ namespace Microsoft.Extensions.DependencyInjection
         /// </summary>
         /// <param name="services"></param>
         /// <returns></returns>
-        public static IServiceCollection AddMachineLearningHostedService(this IServiceCollection services)
+        public static IServiceCollection AddMachineLearningHostedService(this IServiceCollection services, IConfiguration configuration)
         {
-            services.AddMachineLearningModels();
+            services.AddMachineLearningModels(configuration);
 
             services.AddTimedHostedService(
             "MachineLearningService",
@@ -48,26 +50,44 @@ namespace Microsoft.Extensions.DependencyInjection
         /// </summary>
         /// <param name="services"></param>
         /// <returns></returns>
-        public static IServiceCollection AddMachineLearningModels(this IServiceCollection services)
+        public static IServiceCollection AddMachineLearningModels(this IServiceCollection services, IConfiguration configuration)
         {
+            // Azure Blob storage is used only when an account is configured; otherwise models stay in memory (offline).
+            var account = configuration.GetSection("AzureStorage:DefaultAccount");
+            var useAzure = !string.IsNullOrWhiteSpace(account["Name"]) || !string.IsNullOrWhiteSpace(account["ConnectionString"]);
+
             const string containerName = "models";
 
             // model name is what connects everything together.
             var spamModelName = "SpamModel";
 
-            services.AddAzureStorageAccount(spamModelName)
-                    .AddAzureBlobContainer(spamModelName, containerName);
+            if (useAzure)
+            {
+                services.AddAzureStorageAccount(spamModelName)
+                        .AddAzureBlobContainer(spamModelName, containerName);
 
-            services.AddSpamModelCreationService<AzureStorageModelLoader>(spamModelName, 0.2);
+                services.AddSpamModelCreationService<AzureStorageModelLoader>(spamModelName, 0.2);
+            }
+            else
+            {
+                services.AddSpamModelCreationService<InMemoryModelLoader>(spamModelName, 0.2);
+            }
 
             // example of adding file based model generation
             // services.AddSpamModelCreationService<FileModelLoader>("SpamModel2", 0.5);
             // services.AddSpamModelCreationService<InMemoryModelLoader>("SpamModel1");
             var sentimentModelName = "SentimentModel";
-            services.AddAzureStorageAccount(sentimentModelName)
-                    .AddAzureBlobContainer(sentimentModelName, containerName);
+            if (useAzure)
+            {
+                services.AddAzureStorageAccount(sentimentModelName)
+                        .AddAzureBlobContainer(sentimentModelName, containerName);
 
-            services.AddSentimentModelCreationService<AzureStorageModelLoader>(sentimentModelName);
+                services.AddSentimentModelCreationService<AzureStorageModelLoader>(sentimentModelName);
+            }
+            else
+            {
+                services.AddSentimentModelCreationService<InMemoryModelLoader>(sentimentModelName);
+            }
 
             return services;
         }
