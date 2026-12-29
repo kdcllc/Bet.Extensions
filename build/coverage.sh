@@ -21,7 +21,7 @@ DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extension
   --no-build --settings test/coverage.runsettings --collect:"XPlat Code Coverage" \
   --results-directory TestResults/coverage ${args[@]+"${args[@]}"} || exit 2
 
-file="$(find TestResults/coverage -name coverage.cobertura.xml -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"
+file="$(python3 -I -c 'import glob,os,sys; fs=glob.glob(sys.argv[1]+"/**/coverage.cobertura.xml",recursive=True); print(max(fs,key=os.path.getmtime) if fs else "")' TestResults/coverage)"
 if [ -z "$file" ]; then
   echo "No coverage file found" >&2
   exit 3
@@ -39,17 +39,23 @@ Bet.Extensions.HealthChecks.ML Bet.Extensions.AzureVault Bet.Extensions.AzureApp
 Bet.Extensions.AzureStorage Bet.Extensions.ML Bet.Extensions.ML.Spam Bet.Extensions.ML.Sentiment
 Bet.Extensions.ML.Azure Bet.Extensions.LetsEncrypt Bet.Extensions.Testing""".split()
 
-root = ET.parse(os.environ["COVERAGE_FILE"]).getroot()
-stats = {}
-for pkg in root.iter("package"):
-    name = pkg.get("name")
-    valid = covered = 0
-    for line in pkg.iter("line"):
-        valid += 1
-        if int(line.get("hits", "0")) > 0:
-            covered += 1
-    c, v = stats.get(name, (0, 0))
-    stats[name] = (c + covered, v + valid)
+try:
+    root = ET.parse(os.environ["COVERAGE_FILE"]).getroot()
+    lines_by_pkg = {}
+    for pkg in root.iter("package"):
+        d = lines_by_pkg.setdefault(pkg.get("name"), {})
+        for cls in pkg.iter("class"):
+            fn = cls.get("filename")
+            ls = cls.find("lines")
+            if ls is None:
+                continue
+            for line in ls.findall("line"):
+                key = (fn, int(line.get("number")))
+                d[key] = max(d.get(key, 0), int(line.get("hits", "0")))
+    stats = {n: (sum(1 for h in d.values() if h > 0), len(d)) for n, d in lines_by_pkg.items()}
+except Exception as e:
+    print(f"Failed to parse coverage file: {e}", file=sys.stderr)
+    sys.exit(3)
 
 def pct(c, v):
     return 100.0 * c / v if v else 0.0

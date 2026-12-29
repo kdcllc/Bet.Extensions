@@ -7,7 +7,7 @@
           <Format>cobertura</Format>
           <Include>[Bet.Extensions*]*</Include>
           <Exclude>[Bet.Extensions.UnitTest]*,[Bet.Hosting.Sample]*</Exclude>
-          <ExcludeByAttribute>GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <ExcludeByAttribute>GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
         </Configuration>
       </DataCollector>
     </DataCollectors>
