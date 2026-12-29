@@ -65,10 +65,15 @@ namespace Bet.Hosting.Sample
                     // based on environment Development = dev; Production = prod prefix in Azure Vault.
                     var envName = hostingContext.HostingEnvironment.EnvironmentName;
 
-                    var configuration = configBuilder.AddAzureKeyVault(
-                        hostingEnviromentName: envName,
-                        usePrefix: false,
-                        reloadInterval: TimeSpan.FromSeconds(30));
+                    // Azure Key Vault is off unless AzureVault:BaseUrl is configured, so the sample runs offline.
+                    var configuration = configBuilder.Build();
+                    if (!string.IsNullOrWhiteSpace(configuration["AzureVault:BaseUrl"]))
+                    {
+                        configuration = configBuilder.AddAzureKeyVault(
+                            hostingEnviromentName: envName,
+                            usePrefix: false,
+                            reloadInterval: TimeSpan.FromSeconds(30));
+                    }
 
                     runAsCronJob = configuration.GetValue<bool>(nameof(runAsCronJob));
 
@@ -76,24 +81,22 @@ namespace Bet.Hosting.Sample
                     if (hostingContext.HostingEnvironment.IsDevelopment())
                     {
                         // var configuration = configBuilder.Build();
+                        // secret values are masked by DebugConfigurations.
                         configuration.DebugConfigurations();
                     }
                 })
                 .UseSerilog((hostingContext, sp, loggerBuilder) =>
                 {
-                    var applicationName = $"BetHostingSample-{hostingContext.HostingEnvironment.EnvironmentName}";
                     loggerBuilder
                             .ReadFrom.Configuration(hostingContext.Configuration)
                             .Enrich.FromLogContext()
                             .WriteTo.Console()
-                            .AddApplicationInsights(sp);
 
-                            // .AddAzureLogAnalytics(hostingContext.Configuration, applicationName: applicationName);
+                            // OpenTelemetry export (Azure Monitor and/or OTLP) is enabled by the 'OpenTelemetry' section.
+                            .AddOpenTelemetry(hostingContext.Configuration);
                 })
                 .ConfigureServices(services =>
                 {
-                    services.AddApplicationInsightsTelemetryWorkerService();
-
                     if (runAsCronJob)
                     {
                         services.AddMachineLearningModels();

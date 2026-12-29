@@ -4,7 +4,7 @@
 #               - demo for ML.NET building models for SentimentModel
 #               - Azure Key Vault
 #               - Azure Blob Storage
-#               - Azure AppInsights
+#               - Azure OpenTelemetry
 #
 # NOTE:         Please run commands from root of the solution.
 #
@@ -21,11 +21,11 @@ ARG RUNTESTS=false
 ARG VERBOSE=false
 ARG PROJECT_PATH=/src/Bet.Hosting.Sample/Bet.Hosting.Sample.csproj
 
-FROM kdcllc/dotnet-sdk:6.0-alpine as builder
+FROM kdcllc/dotnet-sdk:10.0-alpine as builder
 RUN dotnet publish  "./src/Bet.Hosting.Sample/Bet.Hosting.Sample.csproj" -r linux-musl-x64 -o out --self-contained true /p:PublishTrimmed=true
 
 # https://hub.docker.com/_/microsoft-dotnet-core-aspnet/
-FROM mcr.microsoft.com/dotnet/runtime-deps:6.0-alpine AS runtime
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine AS runtime
 WORKDIR /app
 
 COPY --from=builder /app/out ./
