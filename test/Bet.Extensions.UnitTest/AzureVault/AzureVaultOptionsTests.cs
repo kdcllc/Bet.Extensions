@@ -30,13 +30,13 @@ namespace Bet.Extensions.UnitTest.AzureVault
         }
 
         [Fact]
-        public void Defaults_Are_Empty_Strings()
+        public void Defaults_Are_Null()
         {
             var options = new AzureVaultOptions();
 
-            Assert.Equal(string.Empty, options.BaseUrl);
-            Assert.Equal(string.Empty, options.ClientId);
-            Assert.Equal(string.Empty, options.ClientSecret);
+            Assert.Null(options.BaseUrl);
+            Assert.Null(options.ClientId);
+            Assert.Null(options.ClientSecret);
         }
 
         [Fact]
