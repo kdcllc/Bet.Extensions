@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup Label="Basic Settings">
-    <!-- CI sets -p:Version from GitVersion (GitVersion.yml); local builds are 0.0.0-local -->
+    <!-- CI sets -p:Version from GitVersion (GitVersion.yml); local builds are 5.0.0-local -->
     <VersionPrefix>5.0.0</VersionPrefix>
     <VersionSuffix>local</VersionSuffix>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
