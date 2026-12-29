@@ -124,7 +124,7 @@ namespace Bet.Extensions.DataProtection.AzureStorage
             else if (!string.IsNullOrEmpty(options.Name)
                 && !string.IsNullOrEmpty(options.Token))
             {
-                account = new CloudStorageAccount(new StorageCredentials(options.Token), options.Name, true);
+                account = new CloudStorageAccount(new StorageCredentials(options.Token), options.Name, string.Empty, true);
                 _logger.LogInformation("[Azure Storage][DataProtection] Authenticating with SAS Token.");
             }
             else

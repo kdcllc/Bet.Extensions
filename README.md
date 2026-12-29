@@ -62,6 +62,30 @@ All of the sample applications are deployable to local Kubernetes Cluster.
 
 1. [`Bet.Hosting.Sample`](./src/Bet.Hosting.Sample/) - DotNetCore Worker App that can run in Kubernetes as CronJob.
 
+## Running tests and coverage
+
+```bash
+dotnet restore Bet.Extensions.sln
+dotnet build Bet.Extensions.sln
+DOTNET_ROLL_FORWARD=Major dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj
+```
+
+`DOTNET_ROLL_FORWARD=Major` is only needed when no `net6.0` runtime is installed.
+
+The tests are offline: Azure services are mocked, and the 3 tests tagged `Integration` are skipped.
+
+Per-library line coverage is measured and enforced by `build/coverage.sh`:
+
+```bash
+bash build/coverage.sh                        # enforce thresholds
+bash build/coverage.sh --no-threshold         # report only
+bash build/coverage.sh --filter "FullyQualifiedName~Options"   # extra args go to dotnet test
+```
+
+- `COVERAGE_TOTAL_MIN` (default `70`) - minimum total line coverage, percent.
+- `COVERAGE_PACKAGE_MIN` (default `50`) - minimum line coverage per library, percent.
+- Exit codes: `0` pass, `1` threshold failure, `2` build or test failure, `3` no coverage file.
+
 ## About Docker Images
 
 This repo is utilizing [King David Consulting LLC Docker Images](https://hub.docker.com/u/kdcllc):

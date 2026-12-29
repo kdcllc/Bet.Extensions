@@ -343,3 +343,6 @@ _memory/work/
 _memory/loop/breaker-state.json
 _memory/loop/ledger.jsonl
 _memory/loop/attempts/
+
+# agent worktrees (Claude Code isolation)
+.claude/worktrees/
