@@ -6,9 +6,16 @@
     <VersionSuffix>local</VersionSuffix>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <SuppressNETCoreSdkPreviewMessage>true</SuppressNETCoreSdkPreviewMessage>
-    <LangVersion>preview</LangVersion>
-    <Nullable>disable</Nullable>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <Deterministic>true</Deterministic>
     <NoWarn>$(NoWarn);CS1591;NU1605;</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Label="CI Build" Condition="'$(CI)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
   <PropertyGroup Label="Docker">
