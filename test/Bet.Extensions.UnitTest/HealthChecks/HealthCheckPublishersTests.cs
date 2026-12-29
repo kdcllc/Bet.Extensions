@@ -29,6 +29,23 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         }
 
         [Fact]
+        public async Task SocketHealthPublisher_Cancellation_At_Shutdown_Logs_No_Error()
+        {
+            var logger = new ListLogger<SocketHealthCheckPublisher>();
+            var publisher = new SocketHealthCheckPublisher(0, logger);
+            var report = new HealthReport(
+                new Dictionary<string, HealthReportEntry>(),
+                HealthStatus.Healthy,
+                TimeSpan.Zero);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => publisher.PublishAsync(report, cts.Token));
+
+            Assert.DoesNotContain(logger.Levels, l => l >= LogLevel.Error);
+            Assert.Contains(logger.Levels, l => l == LogLevel.Debug);
+        }
+
+        [Fact]
         public async Task SocketHealthPublisher_Should_Start_TcpListener()
         {
 #pragma warning disable CA2000 // Dispose objects before losing scope
@@ -266,5 +283,25 @@ namespace Bet.Extensions.UnitTest.HealthChecks
 
             return serviceCollection.BuildServiceProvider();
         }
-    }
+    
+        private sealed class ListLogger<T> : ILogger<T>
+        {
+            private readonly List<LogLevel> _levels = new();
+
+            public IReadOnlyList<LogLevel> Levels
+            {
+                get { lock (_levels) { return _levels.ToArray(); } }
+            }
+
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                lock (_levels) { _levels.Add(logLevel); }
+            }
+        }
+}
 }

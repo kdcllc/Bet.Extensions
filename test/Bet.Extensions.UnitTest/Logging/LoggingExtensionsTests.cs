@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -38,6 +38,31 @@ namespace Bet.Extensions.UnitTest.Logging
 
             Assert.Contains("Secrets:Password=***", view);
             Assert.DoesNotContain("s3cr3t-value-123", view);
+        }
+
+        [Fact]
+        public void GetMaskedDebugView_AllowList_Shows_Listed_Key_And_Masks_Others()
+        {
+            var config = Build(new()
+            {
+                ["Logging:LogLevel:Default"] = "Warning",
+                ["Secrets:Password"] = "s3cr3t-value-123",
+            });
+
+            var view = config.GetMaskedDebugView(new[] { "Logging:LogLevel:*" });
+
+            Assert.Contains("Logging:LogLevel:Default=Warning", view);
+            Assert.Contains("Secrets:Password=***", view);
+            Assert.DoesNotContain("s3cr3t-value-123", view);
+        }
+
+        [Fact]
+        public void GetMaskedDebugView_Empty_AllowList_Masks_Everything()
+        {
+            var config = Build(new() { ["A:B"] = "visible" });
+
+            Assert.Contains("A:B=***", config.GetMaskedDebugView(Array.Empty<string>()));
+            Assert.DoesNotContain("visible", config.GetMaskedDebugView(null));
         }
 
         [Fact]

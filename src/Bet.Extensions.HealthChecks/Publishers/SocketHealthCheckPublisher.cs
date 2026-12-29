@@ -38,7 +38,7 @@ namespace Bet.Extensions.HealthChecks.Publishers
                 {
                     if (_started == 0)
                     {
-                        await ListenAsync();
+                        await ListenAsync(cancellationToken);
                     }
                 }
                 else
@@ -56,7 +56,7 @@ namespace Bet.Extensions.HealthChecks.Publishers
             await Task.CompletedTask;
         }
 
-        private async Task ListenAsync()
+        private async Task ListenAsync(CancellationToken cancellationToken)
         {
             try
             {
@@ -68,13 +68,20 @@ namespace Bet.Extensions.HealthChecks.Publishers
 
                 // Continue listening.
                 TcpClient? client = null;
-                while ((client = await _listener.AcceptTcpClientAsync()) != null
+                while ((client = await _listener.AcceptTcpClientAsync(cancellationToken)) != null
                     && client.Connected)
                 {
                     _logger.LogInformation("[TcpSocket HealthCheck] Client Connected...");
 
-                    await ProcessAsync(client);
+                    await ProcessAsync(client, cancellationToken);
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // normal host shutdown: not a failure.
+                _logger.LogDebug("[TcpSocket HealthCheck] listener stopped: shutdown requested.");
+                _listener.Stop();
+                Interlocked.Decrement(ref _started);
             }
             catch (Exception ex)
             {
@@ -88,14 +95,14 @@ namespace Bet.Extensions.HealthChecks.Publishers
             await Task.CompletedTask;
         }
 
-        private async Task ProcessAsync(TcpClient client)
+        private async Task ProcessAsync(TcpClient client, CancellationToken cancellationToken)
         {
             var bytes = new byte[1024];
             int i;
             try
             {
                 using var stream = client.GetStream();
-                while ((i = await stream.ReadAsync(bytes, 0, bytes.Length)) != 0)
+                while ((i = await stream.ReadAsync(bytes.AsMemory(0, bytes.Length), cancellationToken)) != 0)
                 {
                     // received.
                     var data = bytes.ConvertToString(0, i);
@@ -103,9 +110,15 @@ namespace Bet.Extensions.HealthChecks.Publishers
 
                     // send
                     var reply = data.ToBytes();
-                    await stream.WriteAsync(reply, 0, reply.Length);
+                    await stream.WriteAsync(reply.AsMemory(0, reply.Length), cancellationToken);
                     _logger.LogInformation("{threadId}: Data Sent: {data}", Thread.CurrentThread.ManagedThreadId, data);
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogDebug("[TcpSocket HealthCheck] connection closed: shutdown requested.");
+                client.Close();
+                throw;
             }
             catch (Exception e)
             {
