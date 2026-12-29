@@ -143,7 +143,7 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
             }
         }
 
-        [Fact(Skip = "BUG: LoadAsync reads File.ReadAllBytesAsync(name) instead of fullPath, so relative names fail - src/Bet.Extensions.LetsEncrypt/Certificates/Stores/FileCertificateStore.cs:30")]
+        [Fact]
         public async Task FileStore_Load_Relative_Name_Uses_RootPath()
         {
             var root = LetsEncryptTestHelpers.NewTempDir();

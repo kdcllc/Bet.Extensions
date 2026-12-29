@@ -29,7 +29,7 @@ namespace Bet.Extensions.LetsEncrypt.Certificates.Stores
                 return null;
             }
 
-            var certificateBytes = await File.ReadAllBytesAsync(name, cancellationToken);
+            var certificateBytes = await File.ReadAllBytesAsync(fullPath, cancellationToken);
 
             return new X509Certificate2(certificateBytes, certificatePassword);
         }
