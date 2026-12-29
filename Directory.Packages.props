@@ -74,6 +74,11 @@
   <ItemGroup Label="Shared">
     <!-- Transitive security pins (CentralPackageTransitivePinningEnabled): lift vulnerable transitive versions. -->
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
+    <!-- Transitive pins (CentralPackageTransitivePinningEnabled): keep one version across projects -->
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Identity.Client" Version="4.94.0" />
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.11.0" />
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="DnsClient" Version="1.8.0" />
     <PackageVersion Include="CsvHelper" Version="34.1.0" />
