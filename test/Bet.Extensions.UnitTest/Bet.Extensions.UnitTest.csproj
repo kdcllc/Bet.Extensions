@@ -27,6 +27,14 @@
     <ProjectReference Include="..\..\src\Bet.Extensions.ML.Azure\Bet.Extensions.ML.Azure.csproj" />
     <ProjectReference Include="..\..\src\Bet.Extensions.ML.Spam\Bet.Extensions.ML.Spam.csproj" />
     <ProjectReference Include="..\..\src\Bet.Extensions.Testing\Bet.Extensions.Testing.csproj" />
+    <ProjectReference Include="..\..\src\Bet.Extensions\Bet.Extensions.csproj" />
+    <ProjectReference Include="..\..\src\Bet.Extensions.Options\Bet.Extensions.Options.csproj" />
+    <ProjectReference Include="..\..\src\Bet.Extensions.DataProtection\Bet.Extensions.DataProtection.csproj" />
+    <ProjectReference Include="..\..\src\Bet.Extensions.HealthChecks.AzureStorage\Bet.Extensions.HealthChecks.AzureStorage.csproj" />
+    <ProjectReference Include="..\..\src\Bet.Extensions.HealthChecks.ML\Bet.Extensions.HealthChecks.ML.csproj" />
+    <ProjectReference Include="..\..\src\Bet.Extensions.ML\Bet.Extensions.ML.csproj" />
+    <ProjectReference Include="..\..\src\Bet.Extensions.ML.Sentiment\Bet.Extensions.ML.Sentiment.csproj" />
+    <ProjectReference Include="..\..\src\Bet.Extensions.LetsEncrypt\Bet.Extensions.LetsEncrypt.csproj" />
   </ItemGroup>
 
 </Project>
