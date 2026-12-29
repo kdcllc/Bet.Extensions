@@ -123,7 +123,7 @@ namespace Bet.Extensions.Hosting.Hosted
             }
             catch (Exception ex)
             {
-                _logger.LogError("Failed to execute the task", ex);
+                _logger.LogError(ex, "Failed to execute the task");
             }
         }
 

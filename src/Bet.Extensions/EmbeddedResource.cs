@@ -30,7 +30,7 @@ namespace Bet.Extensions
                     }
 
                     var ba = new byte[embeddedStream.Length];
-                    embeddedStream.Read(ba, 0, ba.Length);
+                    embeddedStream.ReadExactlyCompat(ba);
                     return ba;
                 }
             }

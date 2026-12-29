@@ -40,7 +40,7 @@ namespace Microsoft.Extensions.Hosting
                 }
             }
 
-            _logger.LogDebug("{ServiceName} finished configuring 'IHostStartupFilters' with Total Count of {TotalCount}.", nameof(HostStartupService));
+            _logger.LogDebug("{ServiceName} finished configuring 'IHostStartupFilters' with Total Count of {TotalCount}.", nameof(HostStartupService), count);
 
             return Task.CompletedTask;
         }

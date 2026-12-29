@@ -19,8 +19,38 @@ namespace System.IO
 
             stream.Position = 0;
             var byteArray = new byte[stream.Length];
-            await stream.ReadAsync(byteArray, 0, (int)stream.Length);
+            await stream.ReadExactlyCompatAsync(byteArray).ConfigureAwait(false);
             return byteArray;
+        }
+
+        internal static void ReadExactlyCompat(this Stream stream, byte[] buffer)
+        {
+            var total = 0;
+            while (total < buffer.Length)
+            {
+                var read = stream.Read(buffer, total, buffer.Length - total);
+                if (read == 0)
+                {
+                    throw new EndOfStreamException();
+                }
+
+                total += read;
+            }
+        }
+
+        internal static async Task ReadExactlyCompatAsync(this Stream stream, byte[] buffer)
+        {
+            var total = 0;
+            while (total < buffer.Length)
+            {
+                var read = await stream.ReadAsync(buffer, total, buffer.Length - total).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    throw new EndOfStreamException();
+                }
+
+                total += read;
+            }
         }
     }
 }
