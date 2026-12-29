@@ -526,12 +526,17 @@ namespace Bet.Extensions.AzureStorage
 
             var options = _storageBlobOptionsMonitor.Get(named);
 
+            var storageOptions = _storageAccountOptionsFactory.Create(options.AccountName);
+
             if (string.IsNullOrEmpty(options.ContainerName))
             {
-                throw new ArgumentNullException($"Please make sure that {nameof(options.ContainerName)} is registered");
-            }
+                if (string.IsNullOrWhiteSpace(storageOptions.SasContainerName))
+                {
+                    throw new ArgumentNullException($"Please make sure that {nameof(options.ContainerName)} is registered");
+                }
 
-            var storageOptions = _storageAccountOptionsFactory.Create(options.AccountName);
+                options.ContainerName = storageOptions.SasContainerName;
+            }
 
             var createdContainer = new Lazy<Task<BlobContainerClient>>(() => CreateBlobContainerClient(options, storageOptions, cancellationToken));
 

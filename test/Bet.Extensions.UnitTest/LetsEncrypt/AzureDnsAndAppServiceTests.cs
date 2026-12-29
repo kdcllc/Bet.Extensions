@@ -30,6 +30,31 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
 {
     public class AzureDnsAndAppServiceTests
     {
+        [Fact]
+        public void Factory_Does_Not_Mutate_Injected_ArmClientOptions()
+        {
+            var injected = new ArmClientOptions();
+            var factory = new AzureArmClientFactory(new FakeCredential(), injected);
+
+            var china = factory.Create(new AzureAuthenticationOptions { AzureCloudInstance = "AzureChina", SubscriptionId = "00000000-0000-0000-0000-000000000001" });
+            var publicCloud = factory.Create(new AzureAuthenticationOptions { AzureCloudInstance = "AzurePublic", SubscriptionId = "00000000-0000-0000-0000-000000000001" });
+
+            Assert.Null(injected.Environment);
+            Assert.NotSame(china, publicCloud);
+        }
+
+        [Fact]
+        public void Factory_Reuses_One_Default_Credential_Per_Factory()
+        {
+            var factory = new CountingFactory();
+            var auth = new AzureAuthenticationOptions { SubscriptionId = "00000000-0000-0000-0000-000000000001" };
+
+            factory.Create(auth);
+            factory.Create(auth);
+
+            Assert.Equal(1, factory.Created);
+        }
+
         private const string Zone = "example.com";
         private const string ZonesUrl = "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Network/dnsZones";
 
@@ -307,6 +332,17 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
 
         private static HttpResponseMessage NotFound() =>
             new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{\"error\":{\"code\":\"NotFound\",\"message\":\"nf\"}}", Encoding.UTF8, "application/json") };
+
+        private sealed class CountingFactory : AzureArmClientFactory
+        {
+            public int Created { get; private set; }
+
+            internal override TokenCredential CreateDefaultCredential(AzureAuthenticationOptions options)
+            {
+                Created++;
+                return new FakeCredential();
+            }
+        }
 
         private sealed class FakeCredential : TokenCredential
         {

@@ -49,6 +49,11 @@ namespace Bet.Extensions.AzureStorage.Options
         public Lazy<Task<StorageAccountClients>>? Account { get; set; }
 
         /// <summary>
+        /// Container taken from a container-scoped SAS Uri; used when no container name is configured.
+        /// </summary>
+        internal string? SasContainerName { get; set; }
+
+        /// <summary>
         /// Test seam: replaces the HTTP transport of the created clients.
         /// </summary>
         internal HttpPipelineTransport? Transport { get; set; }

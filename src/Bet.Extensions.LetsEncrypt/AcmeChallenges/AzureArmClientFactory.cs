@@ -13,6 +13,8 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
     {
         private readonly TokenCredential? _credential;
         private readonly ArmClientOptions? _clientOptions;
+        private readonly object _gate = new object();
+        private TokenCredential? _defaultCredential;
 
         public AzureArmClientFactory()
         {
@@ -31,8 +33,8 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
                 throw new ArgumentNullException(nameof(options));
             }
 
-            var credential = _credential ?? CreateDefaultCredential(options);
-            var clientOptions = _clientOptions ?? new ArmClientOptions();
+            var credential = _credential ?? GetDefaultCredential(options);
+            var clientOptions = CopyOptions(_clientOptions);
             clientOptions.Environment ??= GetEnvironment(options.AzureCloudInstance);
 
             return string.IsNullOrWhiteSpace(options.SubscriptionId)
@@ -60,7 +62,7 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             }
         }
 
-        private static TokenCredential CreateDefaultCredential(AzureAuthenticationOptions options)
+        internal virtual TokenCredential CreateDefaultCredential(AzureAuthenticationOptions options)
         {
             var credentialOptions = new DefaultAzureCredentialOptions();
             if (!string.IsNullOrWhiteSpace(options.TenantId))
@@ -69,6 +71,38 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             }
 
             return new DefaultAzureCredential(credentialOptions);
+        }
+
+        // Copies the injected options so that Create never mutates the shared instance (e.g. its Environment).
+        private static ArmClientOptions CopyOptions(ArmClientOptions? source)
+        {
+            var copy = new ArmClientOptions();
+            if (source == null)
+            {
+                return copy;
+            }
+
+            copy.Environment = source.Environment;
+            copy.Transport = source.Transport;
+            copy.Retry.Delay = source.Retry.Delay;
+            copy.Retry.MaxDelay = source.Retry.MaxDelay;
+            copy.Retry.MaxRetries = source.Retry.MaxRetries;
+            copy.Retry.Mode = source.Retry.Mode;
+            copy.Retry.NetworkTimeout = source.Retry.NetworkTimeout;
+            copy.Diagnostics.ApplicationId = source.Diagnostics.ApplicationId;
+            copy.Diagnostics.IsLoggingEnabled = source.Diagnostics.IsLoggingEnabled;
+            copy.Diagnostics.IsDistributedTracingEnabled = source.Diagnostics.IsDistributedTracingEnabled;
+            copy.Diagnostics.IsTelemetryEnabled = source.Diagnostics.IsTelemetryEnabled;
+            copy.Diagnostics.IsLoggingContentEnabled = source.Diagnostics.IsLoggingContentEnabled;
+            return copy;
+        }
+
+        private TokenCredential GetDefaultCredential(AzureAuthenticationOptions options)
+        {
+            lock (_gate)
+            {
+                return _defaultCredential ??= CreateDefaultCredential(options);
+            }
         }
     }
 }
