@@ -45,7 +45,7 @@ namespace Bet.Extensions.UnitTest.Core
         [InlineData("")]
         [InlineData("   ")]
         [InlineData(null)]
-        public void Missing_Resource_Returns_Null(string name)
+        public void Missing_Resource_Returns_Null(string? name)
         {
             Assert.Null(EmbeddedResource.GetAsStream(Asm, name));
             Assert.Null(EmbeddedResource.GetAsByteArray(Asm, name));

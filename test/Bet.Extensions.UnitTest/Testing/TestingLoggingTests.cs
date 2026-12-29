@@ -22,6 +22,21 @@ namespace Bet.Extensions.UnitTest.Testing
         }
 
         [Fact]
+        public void XunitTestOutputHelper_Write_Should_Append_Without_Newline_And_Honor_Throw()
+        {
+            var helper = new XunitTestOutputHelper();
+            helper.Write("a");
+            helper.Write("{0}-{1}", "b", 2);
+
+            Assert.Equal("ab-2", helper.Output);
+
+            helper.Throw = true;
+            Assert.Equal("Bam!", Assert.Throws<Exception>(() => helper.Write("x")).Message);
+            Assert.Equal("Bam!", Assert.Throws<Exception>(() => helper.Write("x {0}", 1)).Message);
+            Assert.Equal("ab-2", helper.Output);
+        }
+
+        [Fact]
         public void XunitTestOutputHelper_Should_Throw_When_Configured()
         {
             var helper = new XunitTestOutputHelper { Throw = true };

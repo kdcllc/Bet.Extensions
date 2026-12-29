@@ -50,7 +50,7 @@ namespace Bet.Extensions.UnitTest.Closer
             var result = builder.FromAzureStorage("spam", "models", "spam.zip", TimeSpan.FromMinutes(5));
 
             Assert.Same(builder, result);
-            Assert.Single(services.Where(d => d.ServiceType == typeof(AzureStorageMSModelLoader)));
+            Assert.Single(services, d => d.ServiceType == typeof(AzureStorageMSModelLoader));
         }
 
         [Fact]
@@ -62,7 +62,7 @@ namespace Bet.Extensions.UnitTest.Closer
             builder.FromAzureStorage("a", "models", "a.zip", TimeSpan.FromMinutes(5));
             builder.FromAzureStorage("b", "models", "b.zip", TimeSpan.FromMinutes(5));
 
-            Assert.Single(services.Where(d => d.ServiceType == typeof(AzureStorageMSModelLoader)));
+            Assert.Single(services, d => d.ServiceType == typeof(AzureStorageMSModelLoader));
         }
     }
 }
