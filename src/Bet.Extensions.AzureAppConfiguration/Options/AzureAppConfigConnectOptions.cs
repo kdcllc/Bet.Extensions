@@ -13,13 +13,8 @@ namespace Bet.Extensions.AzureAppConfiguration.Options
         /// <summary>
         /// The Azure App Configuration store Endpoint URI.
         /// It requires utilization of Microsoft Managed Identity setup.
-        /// For local development use AppAuthentication dotnetcore cli tool.
-        /// <![CDATA[
-        ///    # install
-        ///    dotnet tool install --global appauthentication
-        ///    # run this first before opening vs.net or vscode; this it will create proper environments for you.
-        ///    appauthentication run -l --verbose:debug
-        /// ]]>
+        /// Authentication uses DefaultAzureCredential, which for local development picks up Azure CLI,
+        /// Visual Studio or environment credentials.
         /// </summary>
         public Uri? Endpoint { get; set; } = default;
 

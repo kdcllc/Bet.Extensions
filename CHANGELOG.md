@@ -11,6 +11,30 @@ to the version GitVersion will produce before merging a release PR.
 
 ## [Unreleased]
 
+## [5.0.1]
+
+### Added
+
+- `SUPPORT.md` with free community help and paid help from King David Consulting, a "Paid help" contact link in the GitHub issue chooser, and a "Paid help" section in the root README and in every package README
+- Every package now packs its README and declares the MIT license (`PackageLicenseExpression`); the old `PackageLicense` property was invalid and left packages without a license (#3)
+- `GetMaskedDebugView`, `DebugConfigurations` and `DebugConfigurationsWithSerilog` have overloads that take an allow-list of key patterns to show; every other value stays masked
+- `Bet.Extensions.LetsEncrypt`: README section for `IAppServiceCertificateBinder` (registered, not called by the library)
+
+### Changed
+
+- Package validation now compares against the 5.0.0 baseline for every package; the per-project `CompatibilitySuppressions.xml` files are removed
+- Package READMEs use a plain text link for Buy Me a Coffee and absolute links, so they render on nuget.org
+- `src` code is free of StyleCop and CS1573 warnings; no behavior change
+
+### Fixed
+
+- `Bet.Extensions.ML`: `CsvRecordMapper` without a header now orders properties of derived types deterministically, base type properties first and then derived ones in declaration order, for read, write columns and header. The old order depended on metadata tokens that cannot be compared between types, so it was not stable
+- `Bet.Extensions`: the sync short-read path of `EmbeddedResource` now has a test
+- `Bet.Extensions.HealthChecks`: the TCP socket publisher starts its listener once, follows host shutdown, and logs no error when it is cancelled; it is disposed with the host
+- `Bet.Extensions.LetsEncrypt`: the Azure ARM client factory no longer changes the injected `ArmClientOptions`, keeps transport and retry settings when the cloud is overridden, and caches the default credential per tenant
+- `Bet.Extensions.AzureStorage`: a container SAS URI keeps its container as the default container
+- `Bet.Extensions.AzureAppConfiguration`: XML docs name `DefaultAzureCredential`
+
 ## [5.0.0]
 
 ### Breaking changes

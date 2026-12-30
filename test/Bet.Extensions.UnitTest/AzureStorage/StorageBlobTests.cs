@@ -52,6 +52,40 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
+        public async Task GetNamedContainer_Uses_Container_From_Sas_Uri_Without_Mutating_Options()
+        {
+            var requests = new List<Uri>();
+            var handler = new StubHandler(requests);
+            var account = new StorageAccountOptions
+            {
+                Token = "https://acct.blob.core.windows.net/certs?sv=2019&sig=abc",
+                Transport = new Azure.Core.Pipeline.HttpClientTransport(new System.Net.Http.HttpClient(handler)),
+            };
+            new StorageAccountOptionsSetup(NullLogger<StorageAccountOptionsSetup>.Instance).PostConfigure(null, account);
+            var blobOptions = new StorageBlobOptions();
+            var sut = Create(blobOptions, account);
+
+            var container = await sut.GetNamedContainer("n").Value;
+
+            Assert.Equal("certs", container.Name);
+            Assert.Equal(string.Empty, blobOptions.ContainerName);
+            Assert.All(requests, r => Assert.Equal("/certs", r.AbsolutePath));
+        }
+
+        private sealed class StubHandler : System.Net.Http.HttpMessageHandler
+        {
+            private readonly List<Uri> _requests;
+
+            public StubHandler(List<Uri> requests) => _requests = requests;
+
+            protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                _requests.Add(request.RequestUri!);
+                return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Created) { Content = new System.Net.Http.StringContent(string.Empty) });
+            }
+        }
+
+        [Fact]
         public async Task GetNamedContainer_Without_Account_Throws_NullReference()
         {
             var sut = Create(new StorageBlobOptions { ContainerName = "c" }, new StorageAccountOptions());

@@ -30,11 +30,13 @@ namespace Bet.Extensions.ML.Helpers
 
             var properties = typeof(TData).GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.CanWrite && p.GetIndexParameters().Length == 0)
-                .OrderBy(p => p.MetadataToken).ToArray();
+                .OrderBy(p => HierarchyDepth(p.DeclaringType)).ThenBy(p => p.MetadataToken).ToArray();
 
             var result = new List<TData>();
             var map = default(PropertyInfo?[]);
+#pragma warning disable SA1011 // StyleCop mis-parses nullable array types ('string[]?'); a space would trigger SA1018.
             string[]? headers = null;
+#pragma warning restore SA1011
 
             foreach (var row in ReadRows(reader, configuration))
             {
@@ -103,7 +105,7 @@ namespace Bet.Extensions.ML.Helpers
 
             var properties = typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
-                .OrderBy(p => p.MetadataToken).ToArray();
+                .OrderBy(p => HierarchyDepth(p.DeclaringType)).ThenBy(p => p.MetadataToken).ToArray();
 
             var rows = new List<string[]>();
             if (configuration.HasHeaderRecord)
@@ -135,6 +137,21 @@ namespace Bet.Extensions.ML.Helpers
                 writer.Write(string.Join(configuration.Delimiter, row.Select(f => Quote(f, configuration.Delimiter))));
                 writer.Write("\r\n");
             }
+        }
+
+        /// <summary>
+        /// Number of base types above <paramref name="type"/>; base-type properties sort first.
+        /// MetadataToken is only comparable within one type, so it is applied per hierarchy level.
+        /// </summary>
+        private static int HierarchyDepth(Type? type)
+        {
+            var depth = 0;
+            for (var t = type?.BaseType; t != null; t = t.BaseType)
+            {
+                depth++;
+            }
+
+            return depth;
         }
 
         private static IEnumerable<string[]> ReadRows(TextReader reader, CsvReadOptions configuration)

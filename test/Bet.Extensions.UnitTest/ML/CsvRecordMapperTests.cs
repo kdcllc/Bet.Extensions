@@ -56,6 +56,34 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.Equal(8, rows[1].Count);
         }
 
+        // Derived is declared first on purpose: its MetadataTokens are lower than the base type's.
+        public class DerivedRow : BaseRow
+        {
+            public string? Third { get; set; }
+
+            public int Fourth { get; set; }
+        }
+
+        public class BaseRow
+        {
+            public string? First { get; set; }
+
+            public int Second { get; set; }
+        }
+
+        [Fact]
+        public void Read_Without_Header_Maps_Base_Type_Properties_Before_Derived_In_Declaration_Order()
+        {
+            var options = new CsvReadOptions(CultureInfo.InvariantCulture) { HasHeaderRecord = false };
+            var rows = CsvRecordMapper.Read<DerivedRow>(new StringReader("a,1,c,4\n"), options);
+
+            var row = Assert.Single(rows);
+            Assert.Equal("a", row.First);
+            Assert.Equal(1, row.Second);
+            Assert.Equal("c", row.Third);
+            Assert.Equal(4, row.Fourth);
+        }
+
         [Fact]
         public void Read_Supports_Multi_Character_Delimiter_With_Quotes()
         {
@@ -67,6 +95,20 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.Equal(3, rows[0].Count);
             Assert.Equal("be||ta\"x", rows[1].Name);
             Assert.Equal(4, rows[1].Count);
+        }
+
+        [Fact]
+        public void Write_With_Header_Orders_Base_Type_Columns_Before_Derived()
+        {
+            var options = new CsvReadOptions(CultureInfo.InvariantCulture) { HasHeaderRecord = true };
+            var input = new List<DerivedRow> { new DerivedRow { First = "a", Second = 1, Third = "c", Fourth = 4 } };
+
+            using var writer = new StringWriter(CultureInfo.InvariantCulture);
+            CsvRecordMapper.Write(writer, input, options);
+
+            var lines = writer.ToString().Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal("First,Second,Third,Fourth", lines[0]);
+            Assert.Equal("a,1,c,4", lines[1]);
         }
 
         [Theory]

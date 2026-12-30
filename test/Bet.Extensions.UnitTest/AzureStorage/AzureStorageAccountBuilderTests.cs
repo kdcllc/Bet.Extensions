@@ -186,6 +186,36 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
+        public async Task Container_Scoped_Sas_Uri_Yields_Account_Endpoint_And_Container()
+        {
+            const string sasUri = "https://acct.blob.core.windows.net/certs?sv=2019&sig=abc";
+
+            var (sas, endpoint, container) = StorageAccountOptionsSetup.ParseSas(sasUri);
+            Assert.Equal("sv=2019&sig=abc", sas);
+            Assert.Equal("https://acct.blob.core.windows.net/", endpoint!.AbsoluteUri);
+            Assert.Equal("certs", container);
+
+            var sp = Build(new Dictionary<string, string?>(), s => s.AddAzureStorageAccount(configure: o => o.Token = sasUri));
+            var options = sp.GetRequiredService<IOptionsMonitor<StorageAccountOptions>>().Get(string.Empty);
+            var account = await options.Account!.Value;
+
+            Assert.Equal("certs", options.SasContainerName);
+            Assert.Equal("https://acct.blob.core.windows.net/", account.BlobService.Uri.AbsoluteUri);
+        }
+
+        [Theory]
+        [InlineData("http://127.0.0.1:10000/devstoreaccount1?sv=1&sig=x", "http://127.0.0.1:10000/devstoreaccount1", null)]
+        [InlineData("http://azurite:10000/devstoreaccount1?sv=1&sig=x", "http://azurite:10000/devstoreaccount1", null)]
+        [InlineData("http://127.0.0.1:10000/devstoreaccount1/certs?sv=1&sig=x", "http://127.0.0.1:10000/devstoreaccount1", "certs")]
+        public void Azurite_Path_Style_Sas_Uri_Keeps_Account_Segment(string sasUri, string endpoint, string? container)
+        {
+            var parsed = StorageAccountOptionsSetup.ParseSas(sasUri);
+
+            Assert.Equal(endpoint, parsed.Endpoint!.AbsoluteUri.TrimEnd('/'));
+            Assert.Equal(container, parsed.Container);
+        }
+
+        [Fact]
         public async Task Setup_Accepts_Sas_Uri_And_Derives_Account_Name()
         {
             var sp = Build(

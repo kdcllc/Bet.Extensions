@@ -31,8 +31,40 @@ namespace Bet.Extensions.AzureStorage.Options
         {
             if (options.Account == null)
             {
+                if (string.IsNullOrWhiteSpace(options.SasContainerName) && !string.IsNullOrWhiteSpace(options.Token))
+                {
+                    options.SasContainerName = ParseSas(options.Token).Container;
+                }
+
                 options.Account = new Lazy<Task<StorageAccountClients>>(() => Task.FromResult(CreateClients(options)));
             }
+        }
+
+        /// <summary>
+        /// Accepts a SAS token ('?sv=...' or 'sv=...') or a SAS Uri ('https://account.blob.core.windows.net/?sv=...').
+        /// The SAS Uri keeps its own endpoint (Azurite, sovereign clouds); a container path
+        /// ('https://account.blob.core.windows.net/certs?sv=...') is stripped from the endpoint and returned as the container.
+        /// </summary>
+        internal static (string Sas, Uri? Endpoint, string? Container) ParseSas(string token)
+        {
+            if (Uri.TryCreate(token, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            {
+                // Azurite / IP / localhost endpoints are path-style: '/account[/container]'.
+                var segments = uri.AbsolutePath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                var pathStyle = uri.Host.IndexOf(".blob.", StringComparison.OrdinalIgnoreCase) < 0;
+                var skip = pathStyle ? 1 : 0;
+                var builder = new UriBuilder(uri.Scheme, uri.Host, uri.Port);
+                if (skip == 1 && segments.Length > 0)
+                {
+                    builder.Path = "/" + segments[0];
+                }
+
+                var container = segments.Length > skip ? Uri.UnescapeDataString(segments[skip]) : null;
+                return (uri.Query.TrimStart('?'), builder.Uri, container);
+            }
+
+            return (token.TrimStart('?'), null, null);
         }
 
         internal StorageAccountClients CreateClients(StorageAccountOptions options)
@@ -59,7 +91,7 @@ namespace Bet.Extensions.AzureStorage.Options
 
             if (!string.IsNullOrWhiteSpace(options.Token))
             {
-                var (sas, sasUri) = ParseSas(options.Token);
+                var (sas, sasUri, _) = ParseSas(options.Token);
 
                 var accountName = !string.IsNullOrWhiteSpace(options.Name) ? options.Name : AccountNameOf(sasUri);
                 if (accountName == null || accountName.Trim().Length == 0)
@@ -136,21 +168,6 @@ namespace Bet.Extensions.AzureStorage.Options
 
             var host = sasUri.Host.Replace(".blob.", "." + service + ".");
             return new UriBuilder(sasUri.Scheme, host, sasUri.Port).Uri;
-        }
-
-        /// <summary>
-        /// Accepts a SAS token ('?sv=...' or 'sv=...') or a SAS Uri ('https://account.blob.core.windows.net/?sv=...').
-        /// The SAS Uri keeps its own endpoint (Azurite, sovereign clouds).
-        /// </summary>
-        private static (string Sas, Uri? Endpoint) ParseSas(string token)
-        {
-            if (Uri.TryCreate(token, UriKind.Absolute, out var uri)
-                && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
-            {
-                return (uri.Query.TrimStart('?'), new Uri(uri.GetLeftPart(UriPartial.Path)));
-            }
-
-            return (token.TrimStart('?'), null);
         }
     }
 }

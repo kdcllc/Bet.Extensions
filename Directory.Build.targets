@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <None Include="$(RepoRoot)img/icon.png" Pack="true" Visible="false" PackagePath="" />
+    <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" Visible="false" PackagePath="\" Condition="'$(IsPackable)' != 'false' And Exists('$(MSBuildProjectDirectory)/README.md')" />
   </ItemGroup>
 
 </Project>

@@ -10,7 +10,11 @@
 
 The basic logic for Let's Encrypt SSL certificate generation.
 
-[![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/vyve0og)
+## Paid help
+
+Do you need help upgrading, integrating or running this library in production, such as issuing Let's Encrypt certificates with Azure DNS challenges? The maintainer, an engineer with more than 25 years of experience, does this work at King David Consulting LLC. [Contact King David Consulting LLC](https://kingdavidconsulting.com/contact?utm_source=nuget&utm_medium=readme&utm_campaign=bet.extensions) or read [SUPPORT.md](https://github.com/kdcllc/Bet.Extensions/blob/master/SUPPORT.md).
+
+[Buy Me a Coffee](https://www.buymeacoffee.com/vyve0og)
 
 ## Give a Star! :star:
 
@@ -20,6 +24,15 @@ If you like or are using this project to learn or start your solution, please gi
 
 ```csharp
     dotnet add package Bet.Extensions.LetsEncrypt
+```
+
+## Certificate binding (opt-in)
+
+`AddDnsChallengeResponse` registers `IAppServiceCertificateBinder` (implemented by `ArmAppServiceCertificateBinder`) as an opt-in service. The library does not call it for you. Resolve it from the service provider and call `BindAsync` to upload a PFX certificate to an Azure App Service resource group and bind it (SNI SSL) to a host name.
+
+```csharp
+var binder = serviceProvider.GetRequiredService<IAppServiceCertificateBinder>();
+await binder.BindAsync(authenticationOptions, resourceGroup, webAppName, hostName, pfxBytes, pfxPassword);
 ```
 
 ## Troubleshooting DNS Challenge Validation

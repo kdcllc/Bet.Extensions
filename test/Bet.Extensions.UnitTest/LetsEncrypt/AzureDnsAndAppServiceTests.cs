@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Azure;
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.ResourceManager;
@@ -30,6 +31,81 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
 {
     public class AzureDnsAndAppServiceTests
     {
+        [Fact]
+        public void Factory_Does_Not_Mutate_Injected_ArmClientOptions()
+        {
+            var injected = new ArmClientOptions();
+            var factory = new AzureArmClientFactory(new FakeCredential(), injected);
+
+            var china = factory.Create(new AzureAuthenticationOptions { AzureCloudInstance = "AzureChina", SubscriptionId = "00000000-0000-0000-0000-000000000001" });
+            var publicCloud = factory.Create(new AzureAuthenticationOptions { AzureCloudInstance = "AzurePublic", SubscriptionId = "00000000-0000-0000-0000-000000000001" });
+
+            Assert.Null(injected.Environment);
+            Assert.NotSame(china, publicCloud);
+        }
+
+        [Fact]
+        public void Factory_Reuses_One_Default_Credential_Per_Factory()
+        {
+            var factory = new CountingFactory();
+            var auth = new AzureAuthenticationOptions { SubscriptionId = "00000000-0000-0000-0000-000000000001" };
+
+            factory.Create(auth);
+            factory.Create(auth);
+
+            Assert.Equal(1, factory.Created);
+        }
+
+        [Fact]
+        public void Cloud_Override_Copy_Keeps_Retry_Settings()
+        {
+            var injected = new ArmClientOptions();
+            injected.Retry.MaxRetries = 7;
+            injected.Retry.Delay = TimeSpan.FromSeconds(3);
+            var factory = new AzureArmClientFactory(new FakeCredential(), injected);
+
+            var copy = factory.ResolveClientOptions(ArmEnvironment.AzureChina);
+
+            Assert.NotSame(injected, copy);
+            Assert.Equal(7, copy.Retry.MaxRetries);
+            Assert.Equal(TimeSpan.FromSeconds(3), copy.Retry.Delay);
+        }
+
+        [Fact]
+        public void Factory_Keys_Default_Credential_By_Tenant()
+        {
+            var factory = new CountingFactory();
+            string Sub() => "00000000-0000-0000-0000-000000000001";
+
+            factory.Create(new AzureAuthenticationOptions { SubscriptionId = Sub(), TenantId = "tenant-a" });
+            factory.Create(new AzureAuthenticationOptions { SubscriptionId = Sub(), TenantId = "tenant-b" });
+            Assert.Equal(2, factory.Created);
+
+            factory.Create(new AzureAuthenticationOptions { SubscriptionId = Sub(), TenantId = "tenant-a" });
+            Assert.Equal(2, factory.Created);
+        }
+
+        [Fact]
+        public async Task Injected_Policy_Runs_When_No_Cloud_Override_Is_Needed()
+        {
+            var policy = new CountingPolicy();
+            var handler = new RecordingHandler(_ => NotFound());
+            var injected = new ArmClientOptions { Transport = new HttpClientTransport(new HttpClient(handler)) };
+            injected.AddPolicy(policy, HttpPipelinePosition.PerCall);
+            var factory = new AzureArmClientFactory(new FakeCredential(), injected);
+
+            var client = factory.Create(new AzureAuthenticationOptions { AzureCloudInstance = "AzurePublic", SubscriptionId = "00000000-0000-0000-0000-000000000001" });
+            try
+            {
+                await client.GetDefaultSubscriptionAsync();
+            }
+            catch (RequestFailedException)
+            {
+            }
+
+            Assert.True(policy.Count > 0);
+        }
+
         private const string Zone = "example.com";
         private const string ZonesUrl = "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Network/dnsZones";
 
@@ -307,6 +383,24 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
 
         private static HttpResponseMessage NotFound() =>
             new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{\"error\":{\"code\":\"NotFound\",\"message\":\"nf\"}}", Encoding.UTF8, "application/json") };
+
+        private sealed class CountingPolicy : HttpPipelineSynchronousPolicy
+        {
+            public int Count { get; private set; }
+
+            public override void OnSendingRequest(HttpMessage message) => Count++;
+        }
+
+        private sealed class CountingFactory : AzureArmClientFactory
+        {
+            public int Created { get; private set; }
+
+            internal override TokenCredential CreateDefaultCredential(AzureAuthenticationOptions options)
+            {
+                Created++;
+                return new FakeCredential();
+            }
+        }
 
         private sealed class FakeCredential : TokenCredential
         {

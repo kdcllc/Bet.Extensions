@@ -41,6 +41,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Checks if entity exists.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<bool> ExistsAsync<T>(
             string named,
             T entity,
@@ -49,6 +50,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Gets the entity or <c>null</c> if it doesn't exist.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<T?> GetAsync<T>(
             string named,
             string partitionKey,
@@ -58,6 +60,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Inserts the entity (fails if it already exists).
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<T> InsertAsync<T>(
             string named,
             T entity,
@@ -66,6 +69,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Inserts or merges the entity.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<T> InsertOrUpdateAsync<T>(
             string named,
             T entity,
@@ -74,6 +78,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Inserts or replaces the entity.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<T> InsertOrReplaceAsync<T>(
             string named,
             T entity,
@@ -90,6 +95,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Queries the table with a LINQ expression filter. Continuation is handled through <c>AsyncPageable</c>.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<IList<T>> QueryAsync<T>(
             string named,
             Expression<Func<T, bool>> filter,
@@ -98,6 +104,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Queries the table with an OData filter. Continuation is handled through <c>AsyncPageable</c>.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<IList<T>> QueryAsync<T>(
             string named,
             string? filter,
@@ -106,6 +113,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Queries the table with a LINQ expression filter and processes each result.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<IList<T>> QueryAsync<T>(
             string name,
             Expression<Func<T, bool>> filter,
@@ -115,6 +123,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Queries the table with an OData filter and processes each result.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<IList<T>> QueryAsync<T>(
             string name,
             string? filter,
@@ -129,6 +138,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Deletes entities matching the filter in batches (transactions per partition key).
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<IEnumerable<Response<IReadOnlyList<Response>>>> DeleteBatchAsync<T>(
             string named,
             Expression<Func<T, bool>> filter,
@@ -138,6 +148,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Deletes entities matching the filter in batches (transactions per partition key).
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         Task<IEnumerable<Response<IReadOnlyList<Response>>>> DeleteBatchAsync<T>(
             Expression<Func<T, bool>> filter,
             int batchSize = 100,

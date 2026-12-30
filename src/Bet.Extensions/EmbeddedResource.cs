@@ -12,12 +12,14 @@ namespace Bet.Extensions
         /// </summary>
         /// <param name="resourceFileName">A file name to be used in a contains search.</param>
         /// <returns>IO.Stream that the user should dispose of.</returns>
-        public static byte[] ? GetAsByteArrayFromCallingAssembly(string resourceFileName)
+#pragma warning disable SA1011 // StyleCop mis-parses nullable array types ('byte[]?'); a space would trigger SA1018.
+        public static byte[]? GetAsByteArrayFromCallingAssembly(string resourceFileName)
         {
             return GetAsByteArray(Assembly.GetCallingAssembly(), resourceFileName);
         }
 
         public static byte[]? GetAsByteArray(Assembly assembly, string resourceFileName)
+#pragma warning restore SA1011
         {
             var fullFileName = FindResourceByFileName(assembly, resourceFileName);
             if (!string.IsNullOrEmpty(fullFileName))

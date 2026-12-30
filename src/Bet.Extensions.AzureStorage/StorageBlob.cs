@@ -8,12 +8,12 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Bet.Extensions.AzureStorage.Options;
-
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Blobs.Specialized;
+
+using Bet.Extensions.AzureStorage.Options;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -203,7 +203,8 @@ namespace Bet.Extensions.AzureStorage
             }
 
             // Assumption: Item was probably serialized (because it was not a simple type), so we now deserialize it.
-            return JsonConvert.DeserializeObject<T>(data)!;
+            var item = JsonConvert.DeserializeObject<T>(data);
+            return item!;
         }
 
         /// <inheritdoc />
@@ -230,7 +231,8 @@ namespace Bet.Extensions.AzureStorage
             using var stream = new MemoryStream(content);
 
             // the stream upload always returns the blob name.
-            return (await AddAsync(named, stream, blobId, contentType, cancellationToken))!;
+            var added = await AddAsync(named, stream, blobId, contentType, cancellationToken);
+            return added!;
         }
 
         // <inheritdoc />
@@ -526,14 +528,15 @@ namespace Bet.Extensions.AzureStorage
 
             var options = _storageBlobOptionsMonitor.Get(named);
 
-            if (string.IsNullOrEmpty(options.ContainerName))
+            var storageOptions = _storageAccountOptionsFactory.Create(options.AccountName);
+
+            var containerName = string.IsNullOrEmpty(options.ContainerName) ? storageOptions.SasContainerName : options.ContainerName;
+            if (string.IsNullOrWhiteSpace(containerName))
             {
                 throw new ArgumentNullException($"Please make sure that {nameof(options.ContainerName)} is registered");
             }
 
-            var storageOptions = _storageAccountOptionsFactory.Create(options.AccountName);
-
-            var createdContainer = new Lazy<Task<BlobContainerClient>>(() => CreateBlobContainerClient(options, storageOptions, cancellationToken));
+            var createdContainer = new Lazy<Task<BlobContainerClient>>(() => CreateBlobContainerClient(options, containerName!, storageOptions, cancellationToken));
 
             _namedContainers.AddOrUpdate(named, createdContainer, (_, __) => createdContainer);
 
@@ -542,6 +545,7 @@ namespace Bet.Extensions.AzureStorage
 
         private async Task<BlobContainerClient> CreateBlobContainerClient(
             StorageBlobOptions options,
+            string containerName,
             StorageAccountOptions storageAccountOptions,
             CancellationToken cancellationToken = default)
         {
@@ -554,16 +558,16 @@ namespace Bet.Extensions.AzureStorage
 
             var account = await storageAccountOptions.Account.Value;
 
-            var container = account.GetBlobContainerClient(options.ContainerName);
+            var container = account.GetBlobContainerClient(containerName);
 
             var created = await container.CreateIfNotExistsAsync(options.PublicAccessType, cancellationToken: cancellationToken);
             if (created != null && created.GetRawResponse().Status == 201)
             {
-                _logger.LogInformation("[Azure Blob] No Azure Blob [{blobName}] found - so one was auto created.", options.ContainerName);
+                _logger.LogInformation("[Azure Blob] No Azure Blob [{blobName}] found - so one was auto created.", containerName);
             }
             else
             {
-                _logger.LogInformation("[Azure Blob] Using existing Azure Blob:[{blobName}].", options.ContainerName);
+                _logger.LogInformation("[Azure Blob] Using existing Azure Blob:[{blobName}].", containerName);
             }
 
             _logger.LogInformation("[Azure Blob][{methodName}] Elapsed: {elapsed}sec", nameof(CreateBlobContainerClient), sw.GetElapsedTime().TotalSeconds);

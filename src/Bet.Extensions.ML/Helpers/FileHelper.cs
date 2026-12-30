@@ -5,7 +5,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 
-
 namespace Bet.Extensions.ML.Helpers
 {
     public static class FileHelper

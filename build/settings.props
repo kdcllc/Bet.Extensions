@@ -15,10 +15,9 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Package Validation" Condition="'$(IsPackable)' != 'false'">
-    <!-- API compatibility against the last AppVeyor release; reviewed breaks live in CompatibilitySuppressions.xml.
-         Bet.Extensions.Testing was never published as 4.0.1, so it has no baseline. -->
+    <!-- API compatibility against the published 5.0.0 release on nuget.org. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion Condition="'$(MSBuildProjectName)' != 'Bet.Extensions.Testing'">4.0.1</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>5.0.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="CI Build" Condition="'$(CI)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true'">
@@ -49,7 +48,8 @@
     <PackageProjectUrl>https://github.com/kdcllc/Bet.Extensions</PackageProjectUrl>
     <RepositoryUrl>https://github.com/kdcllc/Bet.Extensions.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageLicense>https://github.com/kdcllc/Bet.Extensions/master/LICENSE</PackageLicense>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile Condition="'$(IsPackable)' != 'false'">README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
     <PackageTags>dotnet, configuration, hosting, extensions, azure key vault, maching learning, ml.net</PackageTags>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
