@@ -205,6 +205,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
 
         [Theory]
         [InlineData("http://127.0.0.1:10000/devstoreaccount1?sv=1&sig=x", "http://127.0.0.1:10000/devstoreaccount1", null)]
+        [InlineData("http://azurite:10000/devstoreaccount1?sv=1&sig=x", "http://azurite:10000/devstoreaccount1", null)]
         [InlineData("http://127.0.0.1:10000/devstoreaccount1/certs?sv=1&sig=x", "http://127.0.0.1:10000/devstoreaccount1", "certs")]
         public void Azurite_Path_Style_Sas_Uri_Keeps_Account_Segment(string sasUri, string endpoint, string? container)
         {

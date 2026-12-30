@@ -88,12 +88,8 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
                 return source;
             }
 
-            var copy = new ArmClientOptions { Environment = environment, Transport = source.Transport };
-            copy.Retry.Delay = source.Retry.Delay;
-            copy.Retry.MaxDelay = source.Retry.MaxDelay;
-            copy.Retry.MaxRetries = source.Retry.MaxRetries;
-            copy.Retry.Mode = source.Retry.Mode;
-            copy.Retry.NetworkTimeout = source.Retry.NetworkTimeout;
+            var copy = new ArmClientOptions { Environment = environment, Transport = source.Transport, RetryPolicy = source.RetryPolicy };
+            copy.Diagnostics.LoggedContentSizeLimit = source.Diagnostics.LoggedContentSizeLimit;
             copy.Diagnostics.ApplicationId = source.Diagnostics.ApplicationId;
             copy.Diagnostics.IsLoggingEnabled = source.Diagnostics.IsLoggingEnabled;
             copy.Diagnostics.IsDistributedTracingEnabled = source.Diagnostics.IsDistributedTracingEnabled;

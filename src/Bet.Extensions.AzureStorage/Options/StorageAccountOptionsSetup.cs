@@ -125,8 +125,8 @@ namespace Bet.Extensions.AzureStorage.Options
                 && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
             {
                 // Azurite / IP / localhost endpoints are path-style: '/account[/container]'.
-                var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                var pathStyle = uri.HostNameType != UriHostNameType.Dns || uri.IsLoopback;
+                var segments = uri.AbsolutePath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                var pathStyle = uri.Host.IndexOf(".blob.", StringComparison.OrdinalIgnoreCase) < 0;
                 var skip = pathStyle ? 1 : 0;
                 var builder = new UriBuilder(uri.Scheme, uri.Host, uri.Port);
                 if (skip == 1 && segments.Length > 0)
