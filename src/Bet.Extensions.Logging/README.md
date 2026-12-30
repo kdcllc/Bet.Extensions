@@ -50,7 +50,7 @@ To show the values of non-secret keys, pass an allow-list of key patterns. Patte
     configBuilder.Build().DebugConfigurations(allowList);
 
     // returns the same listing as a string
-    var view = configuration.GetMaskedDebugView(allowList);
+    var view = configBuilder.Build().GetMaskedDebugView(allowList);
 ```
 
 `DebugConfigurationsWithSerilog(allowList)` accepts the same allow-list.
