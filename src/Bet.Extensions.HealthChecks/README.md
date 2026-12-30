@@ -60,6 +60,8 @@ If you like or are using this project to learn or start your solution, please gi
         .AddSocketListener(8080);
 ```
 
+The socket listener started by `AddSocketListener` lives for the host lifetime and is disposed with the host.
+
 Retry and timeout resilience for a health check `HttpClient` (Polly v8 on both targets):
 
 ```csharp

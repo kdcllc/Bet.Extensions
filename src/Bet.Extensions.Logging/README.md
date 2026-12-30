@@ -41,6 +41,20 @@ Sometimes we need to have tracing information enable to see where the configurat
 
 `DebugConfigurations()` prints every configuration key and masks all values as `***`.
 
+To show the values of non-secret keys, pass an allow-list of key patterns. Patterns are case-insensitive and `*` matches any characters. When the list is `null` or empty, every value is masked.
+
+```csharp
+    var allowList = new[] { "Logging:LogLevel:*", "ASPNETCORE_ENVIRONMENT" };
+
+    // logs the keys and shows values only for keys that match the allow-list
+    configBuilder.Build().DebugConfigurations(allowList);
+
+    // returns the same listing as a string
+    var view = configuration.GetMaskedDebugView(allowList);
+```
+
+`DebugConfigurationsWithSerilog(allowList)` accepts the same allow-list.
+
 ### OpenTelemetry / Azure Monitor
 
 The Application Insights and Azure Log Analytics Serilog sinks were removed. Use the options-driven OpenTelemetry sink:
