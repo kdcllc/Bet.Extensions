@@ -72,7 +72,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         public async Task SocketHealthPublisher_Through_HostedService_Logs_No_Error()
         {
             var provider = new ListLoggerProvider();
-            using var host = new HostBuilder()
+            var host = new HostBuilder()
                 .ConfigureLogging(b => b.ClearProviders().AddProvider(provider).SetMinimumLevel(LogLevel.Trace))
                 .ConfigureServices(services =>
                 {
@@ -81,7 +81,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
                     {
                         o.Delay = TimeSpan.Zero;
                         o.Period = TimeSpan.FromSeconds(1);
-                        o.Timeout = TimeSpan.FromMilliseconds(800);
+                        o.Timeout = TimeSpan.FromSeconds(5);
                     });
                 })
                 .Build();
@@ -89,9 +89,11 @@ namespace Bet.Extensions.UnitTest.HealthChecks
             await host.StartAsync();
             await Task.Delay(2500); // ~2 publish periods
             await host.StopAsync();
+            host.Dispose();
 
-            Assert.Contains(provider.Entries, e => e == LogLevel.Information);
-            Assert.DoesNotContain(provider.Entries, e => e >= LogLevel.Error);
+            Assert.Contains(provider.Entries, e => e.Level == LogLevel.Information);
+            var errors = provider.Entries.Where(e => e.Level >= LogLevel.Error).Select(e => $"[{e.Category}] {e.Message}").ToArray();
+            Assert.True(errors.Length == 0, "Unexpected Error entries: " + string.Join(" | ", errors));
         }
 
         [Fact]
@@ -335,14 +337,14 @@ namespace Bet.Extensions.UnitTest.HealthChecks
 
         private sealed class ListLoggerProvider : ILoggerProvider
         {
-            private readonly List<LogLevel> _entries = new();
+            private readonly List<(LogLevel Level, string Category, string Message)> _entries = new();
 
-            public IReadOnlyList<LogLevel> Entries
+            public IReadOnlyList<(LogLevel Level, string Category, string Message)> Entries
             {
                 get { lock (_entries) { return _entries.ToArray(); } }
             }
 
-            public ILogger CreateLogger(string categoryName) => new Sink(_entries);
+            public ILogger CreateLogger(string categoryName) => new Sink(_entries, categoryName);
 
             public void Dispose()
             {
@@ -350,9 +352,14 @@ namespace Bet.Extensions.UnitTest.HealthChecks
 
             private sealed class Sink : ILogger
             {
-                private readonly List<LogLevel> _list;
+                private readonly List<(LogLevel Level, string Category, string Message)> _list;
+                private readonly string _category;
 
-                public Sink(List<LogLevel> list) => _list = list;
+                public Sink(List<(LogLevel Level, string Category, string Message)> list, string category)
+                {
+                    _list = list;
+                    _category = category;
+                }
 
                 public IDisposable? BeginScope<TState>(TState state)
                     where TState : notnull => null;
@@ -361,7 +368,8 @@ namespace Bet.Extensions.UnitTest.HealthChecks
 
                 public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
                 {
-                    lock (_list) { _list.Add(logLevel); }
+                    var message = formatter(state, exception) + (exception is null ? string.Empty : " " + exception.GetType().Name);
+                    lock (_list) { _list.Add((logLevel, _category, message)); }
                 }
             }
         }

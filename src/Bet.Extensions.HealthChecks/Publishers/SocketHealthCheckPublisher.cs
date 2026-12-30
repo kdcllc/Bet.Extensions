@@ -35,6 +35,11 @@ namespace Bet.Extensions.HealthChecks.Publishers
 
         public Task PublishAsync(HealthReport report, CancellationToken cancellationToken)
         {
+            if (Volatile.Read(ref _disposed) == 1)
+            {
+                return Task.CompletedTask;
+            }
+
             try
             {
                 if (report.Status == HealthStatus.Healthy)
