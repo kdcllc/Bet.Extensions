@@ -52,12 +52,46 @@ namespace Bet.Extensions.UnitTest.HealthChecks
             using var publisher = new SocketHealthCheckPublisher(0, logger);
             var report = new HealthReport(new Dictionary<string, HealthReportEntry>(), HealthStatus.Healthy, TimeSpan.Zero);
 
-            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => publisher.PublishAsync(report, cts.Token));
-            await Task.Delay(200);
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+            await publisher.PublishAsync(report, cts.Token); // completes without throwing
+            await Task.Delay(300); // per-publish token is now cancelled
 
             Assert.DoesNotContain(logger.Levels, l => l >= LogLevel.Error);
             Assert.DoesNotContain(logger.Levels, l => l == LogLevel.Debug); // listener not stopped
+        }
+
+        [Fact]
+        public void SocketHealthPublisher_Dispose_Is_Idempotent()
+        {
+            var publisher = new SocketHealthCheckPublisher(0, new ListLogger<SocketHealthCheckPublisher>());
+            publisher.Dispose();
+            publisher.Dispose();
+        }
+
+        [Fact]
+        public async Task SocketHealthPublisher_Through_HostedService_Logs_No_Error()
+        {
+            var provider = new ListLoggerProvider();
+            using var host = new HostBuilder()
+                .ConfigureLogging(b => b.ClearProviders().AddProvider(provider).SetMinimumLevel(LogLevel.Trace))
+                .ConfigureServices(services =>
+                {
+                    services.AddHealthChecks().AddCheck("ok", () => HealthCheckResult.Healthy()).AddSocketListener(0);
+                    services.Configure<HealthCheckPublisherOptions>(o =>
+                    {
+                        o.Delay = TimeSpan.Zero;
+                        o.Period = TimeSpan.FromSeconds(1);
+                        o.Timeout = TimeSpan.FromMilliseconds(800);
+                    });
+                })
+                .Build();
+
+            await host.StartAsync();
+            await Task.Delay(2500); // ~2 publish periods
+            await host.StopAsync();
+
+            Assert.Contains(provider.Entries, e => e == LogLevel.Information);
+            Assert.DoesNotContain(provider.Entries, e => e >= LogLevel.Error);
         }
 
         [Fact]
@@ -297,6 +331,39 @@ namespace Bet.Extensions.UnitTest.HealthChecks
             serviceCollection.AddSingleton<ILoggerFactory>(logFactory);
 
             return serviceCollection.BuildServiceProvider();
+        }
+
+        private sealed class ListLoggerProvider : ILoggerProvider
+        {
+            private readonly List<LogLevel> _entries = new();
+
+            public IReadOnlyList<LogLevel> Entries
+            {
+                get { lock (_entries) { return _entries.ToArray(); } }
+            }
+
+            public ILogger CreateLogger(string categoryName) => new Sink(_entries);
+
+            public void Dispose()
+            {
+            }
+
+            private sealed class Sink : ILogger
+            {
+                private readonly List<LogLevel> _list;
+
+                public Sink(List<LogLevel> list) => _list = list;
+
+                public IDisposable? BeginScope<TState>(TState state)
+                    where TState : notnull => null;
+
+                public bool IsEnabled(LogLevel logLevel) => true;
+
+                public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                {
+                    lock (_list) { _list.Add(logLevel); }
+                }
+            }
         }
 
         private sealed class ListLogger<T> : ILogger<T>

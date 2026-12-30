@@ -19,6 +19,7 @@ namespace Bet.Extensions.HealthChecks.Publishers
         private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
         private Task? _listenTask;
         private int _started;
+        private int _disposed;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SocketHealthCheckPublisher"/> class.
@@ -32,23 +33,17 @@ namespace Bet.Extensions.HealthChecks.Publishers
             _logger = logger ?? throw new System.ArgumentNullException(nameof(logger));
         }
 
-        public async Task PublishAsync(HealthReport report, CancellationToken cancellationToken)
+        public Task PublishAsync(HealthReport report, CancellationToken cancellationToken)
         {
             try
             {
                 if (report.Status == HealthStatus.Healthy)
                 {
-                    if (_started == 0)
+                    // start the listen loop exactly once; it lives until this publisher is disposed
+                    // (host shutdown), never for the duration or token of a publish call.
+                    if (Interlocked.CompareExchange(ref _started, 1, 0) == 0)
                     {
-                        // the listener lives until this publisher is disposed (host shutdown),
-                        // not for the duration of this publish call.
-                        _listenTask = ListenAsync(_shutdown.Token);
-
-                        var perPublishCancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                        using (cancellationToken.Register(() => perPublishCancelled.TrySetResult(true)))
-                        {
-                            await Task.WhenAny(_listenTask, perPublishCancelled.Task);
-                        }
+                        _listenTask = Task.Run(() => ListenAsync(_shutdown.Token));
                     }
                 }
                 else
@@ -61,17 +56,30 @@ namespace Bet.Extensions.HealthChecks.Publishers
                 _logger.LogCritical("Something went wrong with the Socket connection: {message}", ex.Message);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
-
-            await Task.CompletedTask;
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) == 1)
+            {
+                return;
+            }
+
             _shutdown.Cancel();
-            _shutdown.Dispose();
             _listener.Stop();
+
+            try
+            {
+                _listenTask?.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch (AggregateException)
+            {
+                // listener loop already logged its own outcome.
+            }
+
+            _shutdown.Dispose();
             GC.SuppressFinalize(this);
         }
 
@@ -99,8 +107,6 @@ namespace Bet.Extensions.HealthChecks.Publishers
         {
             try
             {
-                Interlocked.Increment(ref _started);
-
                 _listener.Start();
 
                 _logger.LogInformation("Waiting for a connection...");
@@ -120,7 +126,7 @@ namespace Bet.Extensions.HealthChecks.Publishers
                 // normal host shutdown: not a failure.
                 _logger.LogDebug("[TcpSocket HealthCheck] listener stopped: shutdown requested.");
                 _listener.Stop();
-                Interlocked.Decrement(ref _started);
+                Interlocked.Exchange(ref _started, 0);
             }
             catch (Exception ex)
             {
@@ -128,7 +134,7 @@ namespace Bet.Extensions.HealthChecks.Publishers
                 _listener.Stop();
 
                 // reset count
-                Interlocked.Decrement(ref _started);
+                Interlocked.Exchange(ref _started, 0);
             }
 
             await Task.CompletedTask;
