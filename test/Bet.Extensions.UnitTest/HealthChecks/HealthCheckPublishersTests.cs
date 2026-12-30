@@ -33,16 +33,31 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         {
             var logger = new ListLogger<SocketHealthCheckPublisher>();
             var publisher = new SocketHealthCheckPublisher(0, logger);
-            var report = new HealthReport(
-                new Dictionary<string, HealthReportEntry>(),
-                HealthStatus.Healthy,
-                TimeSpan.Zero);
+            var report = new HealthReport(new Dictionary<string, HealthReportEntry>(), HealthStatus.Healthy, TimeSpan.Zero);
 
-            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => publisher.PublishAsync(report, cts.Token));
+            var publish = publisher.PublishAsync(report, CancellationToken.None);
+            await Task.Delay(300);
+
+            publisher.Dispose(); // host shutdown
+            await publish.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.DoesNotContain(logger.Levels, l => l >= LogLevel.Error);
             Assert.Contains(logger.Levels, l => l == LogLevel.Debug);
+        }
+
+        [Fact]
+        public async Task SocketHealthPublisher_PerPublish_Timeout_Leaves_Listener_Up_And_Logs_No_Error()
+        {
+            var logger = new ListLogger<SocketHealthCheckPublisher>();
+            using var publisher = new SocketHealthCheckPublisher(0, logger);
+            var report = new HealthReport(new Dictionary<string, HealthReportEntry>(), HealthStatus.Healthy, TimeSpan.Zero);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => publisher.PublishAsync(report, cts.Token));
+            await Task.Delay(200);
+
+            Assert.DoesNotContain(logger.Levels, l => l >= LogLevel.Error);
+            Assert.DoesNotContain(logger.Levels, l => l == LogLevel.Debug); // listener not stopped
         }
 
         [Fact]
@@ -283,7 +298,7 @@ namespace Bet.Extensions.UnitTest.HealthChecks
 
             return serviceCollection.BuildServiceProvider();
         }
-    
+
         private sealed class ListLogger<T> : ILogger<T>
         {
             private readonly List<LogLevel> _levels = new();
@@ -303,5 +318,5 @@ namespace Bet.Extensions.UnitTest.HealthChecks
                 lock (_levels) { _levels.Add(logLevel); }
             }
         }
-}
+    }
 }

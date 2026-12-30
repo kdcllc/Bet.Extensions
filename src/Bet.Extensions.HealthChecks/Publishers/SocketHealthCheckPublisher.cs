@@ -12,10 +12,12 @@ namespace Bet.Extensions.HealthChecks.Publishers
     /// <summary>
     /// The health check publishers are run on a schedule and provide a convenient entry point.
     /// </summary>
-    public class SocketHealthCheckPublisher : IHealthCheckPublisher
+    public class SocketHealthCheckPublisher : IHealthCheckPublisher, IDisposable
     {
         private readonly TcpListener _listener;
         private readonly ILogger<SocketHealthCheckPublisher> _logger;
+        private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
+        private Task? _listenTask;
         private int _started;
 
         /// <summary>
@@ -38,7 +40,15 @@ namespace Bet.Extensions.HealthChecks.Publishers
                 {
                     if (_started == 0)
                     {
-                        await ListenAsync(cancellationToken);
+                        // the listener lives until this publisher is disposed (host shutdown),
+                        // not for the duration of this publish call.
+                        _listenTask = ListenAsync(_shutdown.Token);
+
+                        var perPublishCancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        using (cancellationToken.Register(() => perPublishCancelled.TrySetResult(true)))
+                        {
+                            await Task.WhenAny(_listenTask, perPublishCancelled.Task);
+                        }
                     }
                 }
                 else
@@ -56,6 +66,35 @@ namespace Bet.Extensions.HealthChecks.Publishers
             await Task.CompletedTask;
         }
 
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            _shutdown.Cancel();
+            _shutdown.Dispose();
+            _listener.Stop();
+            GC.SuppressFinalize(this);
+        }
+
+        private async Task<TcpClient> AcceptAsync(CancellationToken cancellationToken)
+        {
+#if NETSTANDARD2_0
+            using (cancellationToken.Register(() => _listener.Stop()))
+            {
+                try
+                {
+                    return await _listener.AcceptTcpClientAsync();
+                }
+                catch (Exception ex) when (cancellationToken.IsCancellationRequested
+                    && (ex is ObjectDisposedException || ex is SocketException))
+                {
+                    throw new OperationCanceledException(cancellationToken);
+                }
+            }
+#else
+            return await _listener.AcceptTcpClientAsync(cancellationToken);
+#endif
+        }
+
         private async Task ListenAsync(CancellationToken cancellationToken)
         {
             try
@@ -68,7 +107,7 @@ namespace Bet.Extensions.HealthChecks.Publishers
 
                 // Continue listening.
                 TcpClient? client = null;
-                while ((client = await _listener.AcceptTcpClientAsync(cancellationToken)) != null
+                while ((client = await AcceptAsync(cancellationToken)) != null
                     && client.Connected)
                 {
                     _logger.LogInformation("[TcpSocket HealthCheck] Client Connected...");
@@ -101,8 +140,9 @@ namespace Bet.Extensions.HealthChecks.Publishers
             int i;
             try
             {
+                using var closeOnCancel = cancellationToken.Register(() => client.Close());
                 using var stream = client.GetStream();
-                while ((i = await stream.ReadAsync(bytes.AsMemory(0, bytes.Length), cancellationToken)) != 0)
+                while ((i = await stream.ReadAsync(bytes, 0, bytes.Length, cancellationToken)) != 0)
                 {
                     // received.
                     var data = bytes.ConvertToString(0, i);
@@ -110,15 +150,16 @@ namespace Bet.Extensions.HealthChecks.Publishers
 
                     // send
                     var reply = data.ToBytes();
-                    await stream.WriteAsync(reply.AsMemory(0, reply.Length), cancellationToken);
+                    await stream.WriteAsync(reply, 0, reply.Length, cancellationToken);
                     _logger.LogInformation("{threadId}: Data Sent: {data}", Thread.CurrentThread.ManagedThreadId, data);
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested
+                && (ex is OperationCanceledException || ex is ObjectDisposedException || ex is System.IO.IOException))
             {
                 _logger.LogDebug("[TcpSocket HealthCheck] connection closed: shutdown requested.");
                 client.Close();
-                throw;
+                throw new OperationCanceledException(cancellationToken);
             }
             catch (Exception e)
             {

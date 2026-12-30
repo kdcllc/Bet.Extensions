@@ -94,10 +94,20 @@ namespace Microsoft.Extensions.Configuration
             logger.Debug("{Configuration}", allConfigurations);
         }
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.RegularExpressions.Regex> PatternCache
+            = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.RegularExpressions.Regex>(StringComparer.Ordinal);
+
         private static bool IsMatch(string key, string pattern)
         {
-            var regex = "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*") + "$";
-            return System.Text.RegularExpressions.Regex.IsMatch(key, regex, System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            var regex = PatternCache.GetOrAdd(
+                pattern,
+                p => new System.Text.RegularExpressions.Regex(
+                    "^" + System.Text.RegularExpressions.Regex.Escape(p).Replace("\\*", ".*") + "$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase
+                    | System.Text.RegularExpressions.RegexOptions.CultureInvariant
+                    | System.Text.RegularExpressions.RegexOptions.Compiled,
+                    TimeSpan.FromSeconds(1)));
+            return regex.IsMatch(key);
         }
 
         /// <summary>
