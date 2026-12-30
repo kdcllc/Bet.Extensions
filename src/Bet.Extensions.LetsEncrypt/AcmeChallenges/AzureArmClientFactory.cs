@@ -75,7 +75,7 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
         // Injected options are used unchanged when they already carry an Environment, or when the requested
         // cloud is the public default. Only a cloud override builds a new options instance; that copy carries
         // the transport, retry policy and diagnostics settings, but NOT per-call policies added with AddPolicy.
-        private ArmClientOptions ResolveClientOptions(ArmEnvironment environment)
+        internal ArmClientOptions ResolveClientOptions(ArmEnvironment environment)
         {
             var source = _clientOptions;
             if (source == null)
@@ -89,6 +89,11 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             }
 
             var copy = new ArmClientOptions { Environment = environment, Transport = source.Transport, RetryPolicy = source.RetryPolicy };
+            copy.Retry.Delay = source.Retry.Delay;
+            copy.Retry.MaxDelay = source.Retry.MaxDelay;
+            copy.Retry.MaxRetries = source.Retry.MaxRetries;
+            copy.Retry.Mode = source.Retry.Mode;
+            copy.Retry.NetworkTimeout = source.Retry.NetworkTimeout;
             copy.Diagnostics.LoggedContentSizeLimit = source.Diagnostics.LoggedContentSizeLimit;
             copy.Diagnostics.ApplicationId = source.Diagnostics.ApplicationId;
             copy.Diagnostics.IsLoggingEnabled = source.Diagnostics.IsLoggingEnabled;

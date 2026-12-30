@@ -57,6 +57,21 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
         }
 
         [Fact]
+        public void Cloud_Override_Copy_Keeps_Retry_Settings()
+        {
+            var injected = new ArmClientOptions();
+            injected.Retry.MaxRetries = 7;
+            injected.Retry.Delay = TimeSpan.FromSeconds(3);
+            var factory = new AzureArmClientFactory(new FakeCredential(), injected);
+
+            var copy = factory.ResolveClientOptions(ArmEnvironment.AzureChina);
+
+            Assert.NotSame(injected, copy);
+            Assert.Equal(7, copy.Retry.MaxRetries);
+            Assert.Equal(TimeSpan.FromSeconds(3), copy.Retry.Delay);
+        }
+
+        [Fact]
         public void Factory_Keys_Default_Credential_By_Tenant()
         {
             var factory = new CountingFactory();
