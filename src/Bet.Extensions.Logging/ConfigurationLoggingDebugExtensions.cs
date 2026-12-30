@@ -11,6 +11,9 @@ namespace Microsoft.Extensions.Configuration
 {
     public static class ConfigurationLoggingDebugExtensions
     {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.RegularExpressions.Regex> PatternCache
+            = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.RegularExpressions.Regex>(StringComparer.Ordinal);
+
         /// <summary>
         /// Builds a listing of every configuration key. Values are never included; they are masked as <c>***</c>.
         /// </summary>
@@ -93,9 +96,6 @@ namespace Microsoft.Extensions.Configuration
             var allConfigurations = config.GetMaskedDebugView(allowedKeyPatterns);
             logger.Debug("{Configuration}", allConfigurations);
         }
-
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.RegularExpressions.Regex> PatternCache
-            = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.RegularExpressions.Regex>(StringComparer.Ordinal);
 
         private static bool IsMatch(string key, string pattern)
         {

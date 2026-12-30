@@ -2,9 +2,9 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Bet.Extensions.AzureStorage;
 using Azure.Storage.Blobs;
 
+using Bet.Extensions.AzureStorage;
 using Bet.Extensions.AzureStorage.Options;
 
 using Microsoft.Extensions.Diagnostics.HealthChecks;

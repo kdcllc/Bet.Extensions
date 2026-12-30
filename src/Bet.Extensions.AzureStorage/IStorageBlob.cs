@@ -5,10 +5,10 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Bet.Extensions.AzureStorage.Options;
-
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+
+using Bet.Extensions.AzureStorage.Options;
 
 namespace Bet.Extensions.AzureStorage
 {

@@ -16,6 +16,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// Adds timed service, that can be run in a Docker container.
         /// </summary>
         /// <param name="services"></param>
+        /// <param name="configuration">The application configuration.</param>
         /// <returns></returns>
         public static IServiceCollection AddMachineLearningHostedService(this IServiceCollection services, IConfiguration configuration)
         {
@@ -49,6 +50,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// and <see cref="SentimentModelEngineExtensions"/> ML.NET models.
         /// </summary>
         /// <param name="services"></param>
+        /// <param name="configuration">The application configuration.</param>
         /// <returns></returns>
         public static IServiceCollection AddMachineLearningModels(this IServiceCollection services, IConfiguration configuration)
         {

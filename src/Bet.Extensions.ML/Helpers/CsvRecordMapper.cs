@@ -34,7 +34,9 @@ namespace Bet.Extensions.ML.Helpers
 
             var result = new List<TData>();
             var map = default(PropertyInfo?[]);
+#pragma warning disable SA1011 // StyleCop mis-parses nullable array types ('string[]?'); a space would trigger SA1018.
             string[]? headers = null;
+#pragma warning restore SA1011
 
             foreach (var row in ReadRows(reader, configuration))
             {

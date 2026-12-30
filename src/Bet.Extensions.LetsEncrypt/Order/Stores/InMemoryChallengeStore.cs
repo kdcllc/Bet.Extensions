@@ -30,7 +30,8 @@ namespace Bet.Extensions.LetsEncrypt.Order.Stores
         {
             if (_store.TryGetValue(name, out var json))
             {
-                return Task.Run(() => JsonConvert.DeserializeObject<T>(json), cancellationToken)!;
+                var loaded = Task.Run(() => JsonConvert.DeserializeObject<T>(json), cancellationToken);
+                return loaded!;
             }
 
             return Task.FromResult<T?>(null);

@@ -132,7 +132,8 @@ namespace Bet.Extensions.AzureStorage
 
             if (message != null)
             {
-                return JsonConvert.DeserializeObject<T>(message.Body.ToString())!;
+                var item = JsonConvert.DeserializeObject<T>(message.Body.ToString());
+                return item!;
             }
 
             return default!;
@@ -200,7 +201,11 @@ namespace Bet.Extensions.AzureStorage
         {
             var returned = await GetManyAsync(named, messageCount, shouldDelete, visibilityTimeout, cancellationToken);
 
-            return returned?.Select(m => JsonConvert.DeserializeObject<T>(m.Body.ToString())!);
+            return returned?.Select(m =>
+            {
+                var item = JsonConvert.DeserializeObject<T>(m.Body.ToString());
+                return item!;
+            });
         }
 
         /// <inheritdoc />
@@ -281,7 +286,11 @@ namespace Bet.Extensions.AzureStorage
         {
             var returned = await PeekAsync(named, count, cancellationToken);
 
-            return returned?.Select(m => JsonConvert.DeserializeObject<T>(m.Body.ToString())!);
+            return returned?.Select(m =>
+            {
+                var item = JsonConvert.DeserializeObject<T>(m.Body.ToString());
+                return item!;
+            });
         }
 
         /// <inheritdoc />

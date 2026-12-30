@@ -15,6 +15,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Gets the entity or <c>null</c> when it doesn't exist.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         public static async Task<T?> GetEntityAsync<T>(
             this TableClient table,
             string partitionKey,
@@ -44,6 +45,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Executes the query (OData filter) and reads all pages of the <see cref="AsyncPageable{T}"/>.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         /// <param name="table">The table.</param>
         /// <param name="filter">The OData filter.</param>
         /// <param name="maxResults">The optional max number of results to return.</param>
@@ -60,6 +62,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Executes the query (LINQ expression) and reads all pages of the <see cref="AsyncPageable{T}"/>.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         public static Task<IList<T>> ExecuteQueryAsync<T>(
             this TableClient table,
             Expression<Func<T, bool>> filter,
@@ -110,6 +113,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Processes every query result with an async callback; the callback returns <c>false</c> to stop.
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         public static async Task ForEachQueryResultAsync<T>(
             this TableClient table,
             string? filter,
@@ -178,6 +182,7 @@ namespace Bet.Extensions.AzureStorage
         /// <summary>
         /// Submits the entities as transactions. Entities are grouped by partition key and chunked by <paramref name="batchSize"/> (max 100).
         /// </summary>
+        /// <typeparam name="T">The table entity type.</typeparam>
         public static async Task<IEnumerable<Response<IReadOnlyList<Response>>>> SubmitBatchAsync<T>(
             this TableClient table,
             IEnumerable<T> entities,

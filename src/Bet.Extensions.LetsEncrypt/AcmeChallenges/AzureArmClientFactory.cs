@@ -26,21 +26,6 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             _clientOptions = clientOptions;
         }
 
-        public virtual ArmClient Create(AzureAuthenticationOptions options)
-        {
-            if (options == null)
-            {
-                throw new ArgumentNullException(nameof(options));
-            }
-
-            var credential = _credential ?? GetDefaultCredential(options);
-            var clientOptions = ResolveClientOptions(GetEnvironment(options.AzureCloudInstance));
-
-            return string.IsNullOrWhiteSpace(options.SubscriptionId)
-                ? new ArmClient(credential, default, clientOptions)
-                : new ArmClient(credential, options.SubscriptionId, clientOptions);
-        }
-
         public static ArmEnvironment GetEnvironment(string? cloud)
         {
             switch (cloud)
@@ -59,6 +44,21 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
                 default:
                     throw new ArgumentOutOfRangeException(nameof(cloud), cloud, "Unsupported Azure cloud instance.");
             }
+        }
+
+        public virtual ArmClient Create(AzureAuthenticationOptions options)
+        {
+            if (options == null)
+            {
+                throw new ArgumentNullException(nameof(options));
+            }
+
+            var credential = _credential ?? GetDefaultCredential(options);
+            var clientOptions = ResolveClientOptions(GetEnvironment(options.AzureCloudInstance));
+
+            return string.IsNullOrWhiteSpace(options.SubscriptionId)
+                ? new ArmClient(credential, default, clientOptions)
+                : new ArmClient(credential, options.SubscriptionId, clientOptions);
         }
 
         internal virtual TokenCredential CreateDefaultCredential(AzureAuthenticationOptions options)

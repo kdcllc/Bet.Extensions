@@ -8,12 +8,12 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Bet.Extensions.AzureStorage.Options;
-
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Blobs.Specialized;
+
+using Bet.Extensions.AzureStorage.Options;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -203,7 +203,8 @@ namespace Bet.Extensions.AzureStorage
             }
 
             // Assumption: Item was probably serialized (because it was not a simple type), so we now deserialize it.
-            return JsonConvert.DeserializeObject<T>(data)!;
+            var item = JsonConvert.DeserializeObject<T>(data);
+            return item!;
         }
 
         /// <inheritdoc />
@@ -230,7 +231,8 @@ namespace Bet.Extensions.AzureStorage
             using var stream = new MemoryStream(content);
 
             // the stream upload always returns the blob name.
-            return (await AddAsync(named, stream, blobId, contentType, cancellationToken))!;
+            var added = await AddAsync(named, stream, blobId, contentType, cancellationToken);
+            return added!;
         }
 
         // <inheritdoc />
