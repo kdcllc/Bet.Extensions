@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Azure;
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.ResourceManager;
@@ -53,6 +54,41 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
             factory.Create(auth);
 
             Assert.Equal(1, factory.Created);
+        }
+
+        [Fact]
+        public void Factory_Keys_Default_Credential_By_Tenant()
+        {
+            var factory = new CountingFactory();
+            string Sub() => "00000000-0000-0000-0000-000000000001";
+
+            factory.Create(new AzureAuthenticationOptions { SubscriptionId = Sub(), TenantId = "tenant-a" });
+            factory.Create(new AzureAuthenticationOptions { SubscriptionId = Sub(), TenantId = "tenant-b" });
+            Assert.Equal(2, factory.Created);
+
+            factory.Create(new AzureAuthenticationOptions { SubscriptionId = Sub(), TenantId = "tenant-a" });
+            Assert.Equal(2, factory.Created);
+        }
+
+        [Fact]
+        public async Task Injected_Policy_Runs_When_No_Cloud_Override_Is_Needed()
+        {
+            var policy = new CountingPolicy();
+            var handler = new RecordingHandler(_ => NotFound());
+            var injected = new ArmClientOptions { Transport = new HttpClientTransport(new HttpClient(handler)) };
+            injected.AddPolicy(policy, HttpPipelinePosition.PerCall);
+            var factory = new AzureArmClientFactory(new FakeCredential(), injected);
+
+            var client = factory.Create(new AzureAuthenticationOptions { AzureCloudInstance = "AzurePublic", SubscriptionId = "00000000-0000-0000-0000-000000000001" });
+            try
+            {
+                await client.GetDefaultSubscriptionAsync();
+            }
+            catch (RequestFailedException)
+            {
+            }
+
+            Assert.True(policy.Count > 0);
         }
 
         private const string Zone = "example.com";
@@ -332,6 +368,13 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
 
         private static HttpResponseMessage NotFound() =>
             new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{\"error\":{\"code\":\"NotFound\",\"message\":\"nf\"}}", Encoding.UTF8, "application/json") };
+
+        private sealed class CountingPolicy : HttpPipelineSynchronousPolicy
+        {
+            public int Count { get; private set; }
+
+            public override void OnSendingRequest(HttpMessage message) => Count++;
+        }
 
         private sealed class CountingFactory : AzureArmClientFactory
         {

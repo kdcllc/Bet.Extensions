@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 
 using Azure.Core;
 using Azure.Identity;
@@ -13,8 +14,7 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
     {
         private readonly TokenCredential? _credential;
         private readonly ArmClientOptions? _clientOptions;
-        private readonly object _gate = new object();
-        private TokenCredential? _defaultCredential;
+        private readonly ConcurrentDictionary<string, TokenCredential> _defaultCredentials = new ConcurrentDictionary<string, TokenCredential>();
 
         public AzureArmClientFactory()
         {
@@ -34,8 +34,7 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             }
 
             var credential = _credential ?? GetDefaultCredential(options);
-            var clientOptions = CopyOptions(_clientOptions);
-            clientOptions.Environment ??= GetEnvironment(options.AzureCloudInstance);
+            var clientOptions = ResolveClientOptions(GetEnvironment(options.AzureCloudInstance));
 
             return string.IsNullOrWhiteSpace(options.SubscriptionId)
                 ? new ArmClient(credential, default, clientOptions)
@@ -73,17 +72,23 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             return new DefaultAzureCredential(credentialOptions);
         }
 
-        // Copies the injected options so that Create never mutates the shared instance (e.g. its Environment).
-        private static ArmClientOptions CopyOptions(ArmClientOptions? source)
+        // Injected options are used unchanged when they already carry an Environment, or when the requested
+        // cloud is the public default. Only a cloud override builds a new options instance; that copy carries
+        // the transport, retry policy and diagnostics settings, but NOT per-call policies added with AddPolicy.
+        private ArmClientOptions ResolveClientOptions(ArmEnvironment environment)
         {
-            var copy = new ArmClientOptions();
+            var source = _clientOptions;
             if (source == null)
             {
-                return copy;
+                return new ArmClientOptions { Environment = environment };
             }
 
-            copy.Environment = source.Environment;
-            copy.Transport = source.Transport;
+            if (source.Environment != null || environment == ArmEnvironment.AzurePublicCloud)
+            {
+                return source;
+            }
+
+            var copy = new ArmClientOptions { Environment = environment, Transport = source.Transport };
             copy.Retry.Delay = source.Retry.Delay;
             copy.Retry.MaxDelay = source.Retry.MaxDelay;
             copy.Retry.MaxRetries = source.Retry.MaxRetries;
@@ -94,15 +99,24 @@ namespace Bet.Extensions.LetsEncrypt.AcmeChallenges
             copy.Diagnostics.IsDistributedTracingEnabled = source.Diagnostics.IsDistributedTracingEnabled;
             copy.Diagnostics.IsTelemetryEnabled = source.Diagnostics.IsTelemetryEnabled;
             copy.Diagnostics.IsLoggingContentEnabled = source.Diagnostics.IsLoggingContentEnabled;
+            copy.Diagnostics.LoggedHeaderNames.Clear();
+            foreach (var h in source.Diagnostics.LoggedHeaderNames)
+            {
+                copy.Diagnostics.LoggedHeaderNames.Add(h);
+            }
+
+            copy.Diagnostics.LoggedQueryParameters.Clear();
+            foreach (var q in source.Diagnostics.LoggedQueryParameters)
+            {
+                copy.Diagnostics.LoggedQueryParameters.Add(q);
+            }
+
             return copy;
         }
 
         private TokenCredential GetDefaultCredential(AzureAuthenticationOptions options)
         {
-            lock (_gate)
-            {
-                return _defaultCredential ??= CreateDefaultCredential(options);
-            }
+            return _defaultCredentials.GetOrAdd(options.TenantId ?? string.Empty, _ => CreateDefaultCredential(options));
         }
     }
 }

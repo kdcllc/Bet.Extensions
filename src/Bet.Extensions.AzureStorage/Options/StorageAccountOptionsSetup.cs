@@ -124,9 +124,18 @@ namespace Bet.Extensions.AzureStorage.Options
             if (Uri.TryCreate(token, UriKind.Absolute, out var uri)
                 && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
             {
-                var container = uri.AbsolutePath.Trim('/');
-                var endpoint = new UriBuilder(uri.Scheme, uri.Host, uri.Port).Uri;
-                return (uri.Query.TrimStart('?'), endpoint, container.Length == 0 ? null : Uri.UnescapeDataString(container.Split('/')[0]));
+                // Azurite / IP / localhost endpoints are path-style: '/account[/container]'.
+                var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                var pathStyle = uri.HostNameType != UriHostNameType.Dns || uri.IsLoopback;
+                var skip = pathStyle ? 1 : 0;
+                var builder = new UriBuilder(uri.Scheme, uri.Host, uri.Port);
+                if (skip == 1 && segments.Length > 0)
+                {
+                    builder.Path = "/" + segments[0];
+                }
+
+                var container = segments.Length > skip ? Uri.UnescapeDataString(segments[skip]) : null;
+                return (uri.Query.TrimStart('?'), builder.Uri, container);
             }
 
             return (token.TrimStart('?'), null, null);
