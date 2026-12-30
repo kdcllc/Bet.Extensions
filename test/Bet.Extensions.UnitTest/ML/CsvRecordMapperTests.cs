@@ -97,6 +97,20 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.Equal(4, rows[1].Count);
         }
 
+        [Fact]
+        public void Write_With_Header_Orders_Base_Type_Columns_Before_Derived()
+        {
+            var options = new CsvReadOptions(CultureInfo.InvariantCulture) { HasHeaderRecord = true };
+            var input = new List<DerivedRow> { new DerivedRow { First = "a", Second = 1, Third = "c", Fourth = 4 } };
+
+            using var writer = new StringWriter(CultureInfo.InvariantCulture);
+            CsvRecordMapper.Write(writer, input, options);
+
+            var lines = writer.ToString().Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal("First,Second,Third,Fourth", lines[0]);
+            Assert.Equal("a,1,c,4", lines[1]);
+        }
+
         [Theory]
         [InlineData(",")]
         [InlineData(";")]
