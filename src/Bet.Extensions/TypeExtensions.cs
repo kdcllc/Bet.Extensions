@@ -7,8 +7,14 @@ namespace System
     {
         public static bool IsSimpleType(this Type type)
         {
+            if (type is null)
+            {
+                throw new ArgumentNullException(nameof(type));
+            }
+
             return
         type.IsPrimitive
+        || type.IsEnum
         || new Type[]
         {
             typeof(Enum),
@@ -19,7 +25,7 @@ namespace System
             typeof(TimeSpan),
             typeof(Guid)
         }.Contains(type)
-        || Convert.GetTypeCode(type) != TypeCode.Object
+        || Type.GetTypeCode(type) != TypeCode.Object
         || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Nullable<>) && IsSimpleType(type.GetGenericArguments()[0]));
         }
     }

@@ -1,10 +1,6 @@
 using System.Collections.Generic;
-
-using Bet.Extensions.AzureVault;
-
 using Azure.Security.KeyVault.Secrets;
-
-
+using Bet.Extensions.AzureVault;
 using Xunit;
 
 namespace Bet.Extensions.UnitTest.AzureVault

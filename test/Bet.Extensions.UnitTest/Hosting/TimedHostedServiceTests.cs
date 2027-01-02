@@ -56,7 +56,14 @@ namespace Bet.Extensions.UnitTest.Hosting
         public async Task ExecuteOnceAsync_Should_Run_Task_In_Scope()
         {
             var ran = 0;
-            var options = new TimedHostedServiceOptions { TaskToExecuteAsync = (o, sp, t) => { ran++; return Task.CompletedTask; } };
+            var options = new TimedHostedServiceOptions
+            {
+                TaskToExecuteAsync = (o, sp, t) =>
+                {
+                    ran++;
+                    return Task.CompletedTask;
+                },
+            };
             using var svc = Create(options);
 
             await svc.ExecuteOnceAsync(CancellationToken.None);
@@ -145,7 +152,11 @@ namespace Bet.Extensions.UnitTest.Hosting
             var options = new TimedHostedServiceOptions
             {
                 Interval = Timeout.InfiniteTimeSpan,
-                TaskToExecuteAsync = (o, sp, t) => { ran.TrySetResult(true); return Task.CompletedTask; },
+                TaskToExecuteAsync = (o, sp, t) =>
+                {
+                    ran.TrySetResult(true);
+                    return Task.CompletedTask;
+                },
             };
             using var svc = Create(options, hook.Object);
 

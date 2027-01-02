@@ -17,15 +17,6 @@ namespace Bet.Extensions.UnitTest.Options
 {
     public class OptionsExtensionsTests
     {
-        public class Settings
-        {
-            [Range(1, 100, ErrorMessage = "Id out of range")]
-            public int Id { get; set; }
-
-            [Required]
-            public string Name { get; set; }
-        }
-
         [Fact]
         public void Bind_ByKey_Returns_Bound_And_Validated_Instance()
         {
@@ -295,7 +286,7 @@ namespace Bet.Extensions.UnitTest.Options
 
             services.ConfigureWithDataAnnotationsValidation<Settings>(config.GetSection("Other"));
 
-            Assert.Equal(("Other"), filter.OptionsTypes.Single().sectionName);
+            Assert.Equal("Other", filter.OptionsTypes.Single().sectionName);
         }
 
         [Fact]
@@ -389,6 +380,15 @@ namespace Bet.Extensions.UnitTest.Options
             services.AddSingleton(config);
             register(services);
             return services.BuildServiceProvider().GetRequiredService<IOptions<Settings>>().Value;
+        }
+
+        public class Settings
+        {
+            [Range(1, 100, ErrorMessage = "Id out of range")]
+            public int Id { get; set; }
+
+            [Required]
+            public string Name { get; set; }
         }
 
         private sealed class Filter : IValidationFilter

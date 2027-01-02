@@ -46,7 +46,11 @@ namespace Bet.Extensions.UnitTest.AzureAppConfig
 
             var builder = new ConfigurationBuilder()
                 .AddInMemoryCollection(dic)
-                .AddAzureAppConfiguration("Development", (c, f, ff) => { seen = c; seenFilters = f; });
+                .AddAzureAppConfiguration("Development", (c, f, ff) =>
+                {
+                    seen = c;
+                    seenFilters = f;
+                });
 
             Assert.ThrowsAny<Exception>(() => builder.Build());
             Assert.NotNull(seen);

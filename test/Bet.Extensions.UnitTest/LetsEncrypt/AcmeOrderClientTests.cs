@@ -117,7 +117,7 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
         {
             var order = SetupOrder();
             var issuer = LetsEncryptTestHelpers.CreateCertificate("issuer.example.com", DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(30));
-            byte[]? csrBytes = null;
+            var csrBytes = default(byte[]);
             var valid = new Certes.Acme.Resource.Order { Status = OrderStatus.Valid, Identifiers = new[] { new Identifier { Type = IdentifierType.Dns, Value = "a.example.com" } } };
             order.Setup(x => x.Finalize(It.IsAny<byte[]>())).Callback<byte[]>(b => csrBytes = b).ReturnsAsync(valid);
             order.SetupSequence(x => x.Resource())
@@ -133,7 +133,7 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
                 var leafRequest = new System.Security.Cryptography.X509Certificates.CertificateRequest(csr.SubjectName, csr.PublicKey, System.Security.Cryptography.HashAlgorithmName.SHA256);
                 using var leafCert = leafRequest.Create(
                     issuer.SubjectName,
-                    System.Security.Cryptography.X509Certificates.X509SignatureGenerator.CreateForRSA(issuer.GetRSAPrivateKey()!, System.Security.Cryptography.RSASignaturePadding.Pkcs1),
+                    System.Security.Cryptography.X509Certificates.X509SignatureGenerator.CreateForRSA(issuer.GetRSAPrivateKey() !, System.Security.Cryptography.RSASignaturePadding.Pkcs1),
                     DateTimeOffset.Now.AddDays(-1),
                     DateTimeOffset.Now.AddDays(29),
                     Guid.NewGuid().ToByteArray());

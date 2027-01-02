@@ -127,25 +127,25 @@ namespace Bet.Extensions.UnitTest.Core
         [InlineData(typeof(object), false)]
         [InlineData(typeof(List<int>), false)]
         [InlineData(typeof(ExtensionsTests), false)]
+        [InlineData(typeof(DayOfWeek), true)]
+        [InlineData(typeof(DayOfWeek?), true)]
+        [InlineData(typeof(DateTimeOffset), true)] // characterization
+        [InlineData(typeof(int[]), false)] // characterization
         public void IsSimpleType_Classifies_Types(Type type, bool expected)
         {
             Assert.Equal(expected, type.IsSimpleType());
         }
 
-        [DataContract]
-        public class Person
-        {
-            [DataMember]
-            public string Name { get; set; }
-
-            [DataMember]
-            public int Age { get; set; }
-        }
-
-        [Fact(Skip = "KNOWN: IsSimpleType treats enums as non-simple; fixing breaks StorageBlob enum round-trip — follow-ups.md #6")]
+        [Fact]
         public void IsSimpleType_Enum_Is_Simple()
         {
             Assert.True(typeof(DayOfWeek).IsSimpleType());
+        }
+
+        [Fact]
+        public void IsSimpleType_Null_Throws()
+        {
+            Assert.Throws<ArgumentNullException>(() => ((Type)null!).IsSimpleType());
         }
 
         [Fact]
@@ -218,6 +218,16 @@ namespace Bet.Extensions.UnitTest.Core
 
             Assert.Equal("if", t.BuildServiceProvider().GetRequiredService<string>());
             Assert.Equal("else", f.BuildServiceProvider().GetRequiredService<string>());
+        }
+
+        [DataContract]
+        public class Person
+        {
+            [DataMember]
+            public string Name { get; set; }
+
+            [DataMember]
+            public int Age { get; set; }
         }
 
         private static class ValueStopwatchHelper

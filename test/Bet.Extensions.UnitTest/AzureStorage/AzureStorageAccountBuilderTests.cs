@@ -426,7 +426,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             {
                 await call();
             }
-            catch (Exception)
+            catch (System.Xml.XmlException)
             {
                 // the canned empty response can't be parsed; only the outgoing request matters.
             }
@@ -455,6 +455,15 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             return handler.Requests.First();
         }
 
+        private static ServiceProvider Build(Dictionary<string, string?> settings, Action<IServiceCollection>? configure = null)
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+            configure?.Invoke(services);
+            return services.BuildServiceProvider();
+        }
+
         private sealed class RecordedRequest
         {
             public string Host { get; set; } = string.Empty;
@@ -479,15 +488,6 @@ namespace Bet.Extensions.UnitTest.AzureStorage
 
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(string.Empty) });
             }
-        }
-
-        private static ServiceProvider Build(Dictionary<string, string?> settings, Action<IServiceCollection>? configure = null)
-        {
-            var services = new ServiceCollection();
-            services.AddLogging();
-            services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
-            configure?.Invoke(services);
-            return services.BuildServiceProvider();
         }
     }
 }

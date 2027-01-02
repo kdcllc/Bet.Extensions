@@ -20,12 +20,6 @@ namespace Bet.Extensions.UnitTest.Hosting
 {
     public class HostStartupTests
     {
-        public class Strict
-        {
-            [Required]
-            public string Name { get; set; } = string.Empty;
-        }
-
         [Fact]
         public async Task HostStartupService_Should_Invoke_Every_Filter_With_Provider()
         {
@@ -164,6 +158,12 @@ namespace Bet.Extensions.UnitTest.Hosting
             var host = new HostBuilder().UseStartupFilters().UseStartupFilters().Build();
 
             Assert.Single(host.Services.GetServices<IHostedService>().OfType<HostStartupService>());
+        }
+
+        public class Strict
+        {
+            [Required]
+            public string Name { get; set; } = string.Empty;
         }
     }
 }

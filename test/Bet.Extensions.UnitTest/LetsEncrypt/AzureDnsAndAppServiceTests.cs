@@ -31,6 +31,10 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
 {
     public class AzureDnsAndAppServiceTests
     {
+        private const string Zone = "example.com";
+        private const string ZonesUrl = "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Network/dnsZones";
+        private static readonly AzureAuthenticationOptions Options = new AzureAuthenticationOptions { SubscriptionId = "00000000-0000-0000-0000-000000000001", TenantId = "tenant" };
+
         [Fact]
         public void Factory_Does_Not_Mutate_Injected_ArmClientOptions()
         {
@@ -105,11 +109,6 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
 
             Assert.True(policy.Count > 0);
         }
-
-        private const string Zone = "example.com";
-        private const string ZonesUrl = "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Network/dnsZones";
-
-        private static readonly AzureAuthenticationOptions Options = new AzureAuthenticationOptions { SubscriptionId = "00000000-0000-0000-0000-000000000001", TenantId = "tenant" };
 
         [Fact]
         public async Task ListZoneNames_Calls_Subscription_Zones_With_Bearer_Token()
@@ -239,7 +238,7 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
 
             await Assert.ThrowsAsync<ArgumentNullException>(() => binder.BindAsync(null, "rg", "app", "h", new byte[1], "p"));
             await Assert.ThrowsAsync<ArgumentException>(() => binder.BindAsync(Options, " ", "app", "h", new byte[1], "p"));
-            await Assert.ThrowsAsync<ArgumentException>(() => binder.BindAsync(Options, "rg", "", "h", new byte[1], "p"));
+            await Assert.ThrowsAsync<ArgumentException>(() => binder.BindAsync(Options, "rg", string.Empty, "h", new byte[1], "p"));
             await Assert.ThrowsAsync<ArgumentException>(() => binder.BindAsync(Options, "rg", "app", null, new byte[1], "p"));
             await Assert.ThrowsAsync<ArgumentNullException>(() => binder.BindAsync(Options, "rg", "app", "h", null, "p"));
         }

@@ -23,33 +23,25 @@ namespace Microsoft.Extensions.DependencyInjection
             // Acme Account generic registrations
             builder.Services.TryAddSingleton<IAcmeContextClientFactory, AcmeContextClientFactory>();
 
-            builder.Services.AddSingleton<IAcmeAccountStore, FileAcmeAccountStore>(sp =>
+            builder.Services.AddSingleton<IAcmeAccountStore, NamedFileAcmeAccountStore>(sp =>
             {
                 var options = sp.GetRequiredService<IOptionsMonitor<FileAcmeAccountStoreOptions>>().Get(builder.Name);
-                return new FileAcmeAccountStore(Options.Options.Create(options));
-            });
-
-            builder.Services.AddSingleton<IAcmeAccountStore, AzureAcmeAccountStore>(sp =>
-            {
-                var options = sp.GetRequiredService<IOptionsMonitor<AzureAcmeAccountStoreOptions>>().Get(builder.Name);
-                var storage = sp.GetRequiredService<IStorageBlob<StorageBlobOptions>>();
-
-                return new AzureAcmeAccountStore(Options.Options.Create(options), storage);
+                return new NamedFileAcmeAccountStore(builder.Name, Options.Options.Create(options));
             });
 
             // Acme Order generic registrations
             builder.Services.TryAddSingleton<IAcmeOrderClient, AcmeOrderClient>();
 
-            builder.Services.AddSingleton<IAcmeChallengeStore, InMemoryChallengeStore>(sp =>
+            builder.Services.AddSingleton<IAcmeChallengeStore, NamedInMemoryChallengeStore>(sp =>
             {
                 var options = sp.GetRequiredService<IOptionsMonitor<ChallengeStoreOptions>>().Get(builder.Name);
-                return new InMemoryChallengeStore(Options.Options.Create(options));
+                return new NamedInMemoryChallengeStore(builder.Name, Options.Options.Create(options));
             });
 
-            builder.Services.AddSingleton<IAcmeChallengeStore, FileChallengeStore>(sp =>
+            builder.Services.AddSingleton<IAcmeChallengeStore, NamedFileChallengeStore>(sp =>
             {
                 var options = sp.GetRequiredService<IOptionsMonitor<FileChallengeStoreOptions>>().Get(builder.Name);
-                return new FileChallengeStore(Options.Options.Create(options));
+                return new NamedFileChallengeStore(builder.Name, Options.Options.Create(options));
             });
 
             // Certificate related generic registrations
@@ -61,15 +53,53 @@ namespace Microsoft.Extensions.DependencyInjection
                 return new FileCertificateStore(Options.Options.Create(options));
             });
 
-            builder.Services.AddSingleton<ICertificateStore, AzureCertificateStore>(sp =>
-            {
-                var options = sp.GetRequiredService<IOptionsMonitor<AzureCertificateStoreOptions>>().Get(builder.Name);
-                var storage = sp.GetRequiredService<IStorageBlob<StorageBlobOptions>>();
-
-                return new AzureCertificateStore(Options.Options.Create(options), storage);
-            });
-
             return builder;
+        }
+
+        // The stores do not expose the client they were created for; these subclasses
+        // let each named client select its own instance out of GetServices<T>().
+        internal sealed class NamedFileAcmeAccountStore : FileAcmeAccountStore
+        {
+            public NamedFileAcmeAccountStore(string clientName, IOptions<FileAcmeAccountStoreOptions> options)
+                : base(options)
+            {
+                ClientName = clientName;
+            }
+
+            public string ClientName { get; }
+        }
+
+        internal sealed class NamedAzureAcmeAccountStore : AzureAcmeAccountStore
+        {
+            public NamedAzureAcmeAccountStore(string clientName, IOptions<AzureAcmeAccountStoreOptions> options, IStorageBlob<StorageBlobOptions> storage)
+                : base(options, storage)
+            {
+                ClientName = clientName;
+            }
+
+            public string ClientName { get; }
+        }
+
+        internal sealed class NamedInMemoryChallengeStore : InMemoryChallengeStore
+        {
+            public NamedInMemoryChallengeStore(string clientName, IOptions<ChallengeStoreOptions> options)
+                : base(options)
+            {
+                ClientName = clientName;
+            }
+
+            public string ClientName { get; }
+        }
+
+        internal sealed class NamedFileChallengeStore : FileChallengeStore
+        {
+            public NamedFileChallengeStore(string clientName, IOptions<FileChallengeStoreOptions> options)
+                : base(options)
+            {
+                ClientName = clientName;
+            }
+
+            public string ClientName { get; }
         }
     }
 }

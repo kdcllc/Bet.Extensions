@@ -17,9 +17,12 @@ namespace Bet.Extensions.HealthChecks.Publishers
         private readonly TcpListener _listener;
         private readonly ILogger<SocketHealthCheckPublisher> _logger;
         private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
+
+        // guards _disposed so that starting or stopping the listener never interleaves with Dispose.
+        private readonly object _sync = new object();
         private Task? _listenTask;
         private int _started;
-        private int _disposed;
+        private bool _disposed;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SocketHealthCheckPublisher"/> class.
@@ -35,30 +38,49 @@ namespace Bet.Extensions.HealthChecks.Publishers
 
         public Task PublishAsync(HealthReport report, CancellationToken cancellationToken)
         {
-            if (Volatile.Read(ref _disposed) == 1)
-            {
-                return Task.CompletedTask;
-            }
+            Exception? failure = null;
 
-            try
+            lock (_sync)
             {
-                if (report.Status == HealthStatus.Healthy)
+                if (_disposed)
                 {
-                    // start the listen loop exactly once; it lives until this publisher is disposed
-                    // (host shutdown), never for the duration or token of a publish call.
-                    if (Interlocked.CompareExchange(ref _started, 1, 0) == 0)
+                    return Task.CompletedTask;
+                }
+
+                try
+                {
+                    if (report.Status == HealthStatus.Healthy)
                     {
-                        _listenTask = Task.Run(() => ListenAsync(_shutdown.Token));
+                        // start the listen loop exactly once; it lives until this publisher is disposed
+                        // (host shutdown), never for the duration or token of a publish call.
+                        if (Interlocked.CompareExchange(ref _started, 1, 0) == 0)
+                        {
+                            // read the token here: the CTS may be disposed by the time the task runs.
+                            var token = _shutdown.Token;
+                            _listenTask = Task.Run(() => ListenAsync(token));
+
+                            // observe a fault even if it happens after Dispose stopped waiting.
+                            _listenTask.ContinueWith(
+                                t => _ = t.Exception,
+                                CancellationToken.None,
+                                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                                TaskScheduler.Default);
+                        }
+                    }
+                    else
+                    {
+                        _listener.Stop();
                     }
                 }
-                else
+                catch (Exception ex)
                 {
-                    _listener.Stop();
+                    failure = ex;
                 }
             }
-            catch (Exception ex)
+
+            if (failure != null)
             {
-                _logger.LogCritical("Something went wrong with the Socket connection: {message}", ex.Message);
+                _logger.LogCritical("Something went wrong with the Socket connection: {message}", failure.Message);
             }
 
             return Task.CompletedTask;
@@ -67,14 +89,28 @@ namespace Bet.Extensions.HealthChecks.Publishers
         /// <inheritdoc/>
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 1)
+            lock (_sync)
             {
-                return;
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+
+                try
+                {
+                    _shutdown.Cancel();
+                }
+                catch (AggregateException ex)
+                {
+                    _logger.LogDebug(ex, "[TcpSocket HealthCheck] cancellation callback failed during dispose.");
+                }
+
+                _listener.Stop();
             }
 
-            _shutdown.Cancel();
-            _listener.Stop();
-
+            // wait outside the lock: the listen task takes it before starting the listener.
             try
             {
                 _listenTask?.Wait(TimeSpan.FromSeconds(2));
@@ -91,28 +127,34 @@ namespace Bet.Extensions.HealthChecks.Publishers
         private async Task<TcpClient> AcceptAsync(CancellationToken cancellationToken)
         {
 #if NETSTANDARD2_0
-            using (cancellationToken.Register(() => _listener.Stop()))
-            {
-                try
-                {
-                    return await _listener.AcceptTcpClientAsync();
-                }
-                catch (Exception ex) when (cancellationToken.IsCancellationRequested
-                    && (ex is ObjectDisposedException || ex is SocketException))
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
-            }
-#else
-            return await _listener.AcceptTcpClientAsync(cancellationToken);
+            using var stopOnCancel = cancellationToken.Register(() => _listener.Stop());
 #endif
+            try
+            {
+#if NETSTANDARD2_0
+                return await _listener.AcceptTcpClientAsync();
+#else
+                return await _listener.AcceptTcpClientAsync(cancellationToken);
+#endif
+            }
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested
+                && (ex is InvalidOperationException || ex is SocketException))
+            {
+                // ObjectDisposedException derives from InvalidOperationException.
+                throw new OperationCanceledException(cancellationToken);
+            }
         }
 
         private async Task ListenAsync(CancellationToken cancellationToken)
         {
             try
             {
-                _listener.Start();
+                lock (_sync)
+                {
+                    // Dispose cancels under this lock, so a stopped listener is never restarted.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _listener.Start();
+                }
 
                 _logger.LogInformation("Waiting for a connection...");
 

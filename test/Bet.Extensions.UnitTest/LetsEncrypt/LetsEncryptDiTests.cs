@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Bet.Extensions.AzureStorage;
 using Bet.Extensions.AzureStorage.Options;
 using Bet.Extensions.LetsEncrypt.Account;
@@ -14,18 +13,14 @@ using Bet.Extensions.LetsEncrypt.Certificates;
 using Bet.Extensions.LetsEncrypt.Certificates.Stores;
 using Bet.Extensions.LetsEncrypt.Order;
 using Bet.Extensions.LetsEncrypt.Order.Stores;
-
 using Certes;
-
 using DnsClient;
-
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using MsOptions = Microsoft.Extensions.Options.Options;
-
 using Moq;
-
 using Xunit;
+using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace Bet.Extensions.UnitTest.LetsEncrypt
 {
@@ -51,9 +46,9 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
             Assert.Contains(services, d => d.ServiceType == typeof(IAcmeContextClientFactory) && d.ImplementationType == typeof(AcmeContextClientFactory));
             Assert.Contains(services, d => d.ServiceType == typeof(IAcmeOrderClient) && d.ImplementationType == typeof(AcmeOrderClient));
             Assert.Contains(services, d => d.ServiceType == typeof(ICertificateValidator) && d.ImplementationType == typeof(CertificateValidator));
-            Assert.Equal(2, services.Count(d => d.ServiceType == typeof(IAcmeAccountStore)));
+            Assert.Equal(1, services.Count(d => d.ServiceType == typeof(IAcmeAccountStore)));
             Assert.Equal(2, services.Count(d => d.ServiceType == typeof(IAcmeChallengeStore)));
-            Assert.Equal(2, services.Count(d => d.ServiceType == typeof(ICertificateStore)));
+            Assert.Equal(1, services.Count(d => d.ServiceType == typeof(ICertificateStore)));
         }
 
         [Fact]
@@ -170,6 +165,78 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
         }
 
         [Fact]
+        public void File_Only_Client_Resolves_Stores_Without_Azure_Storage()
+        {
+            var services = CreateServicesWithoutStorage();
+            services.AddLetsEncryptClient("n")
+                .ConfigureAcmeAccountWithFileStore(rootPath: "/acct")
+                .ConfigureAcmeOrderWithFileStore(rootPath: "/chal")
+                .ConfigureCertificateWithFileStore(rootPath: "/cert");
+            using var sp = services.BuildServiceProvider();
+
+            Assert.IsAssignableFrom<FileAcmeAccountStore>(sp.GetRequiredService<IOptionsMonitor<AcmeAccountOptions>>().Get("n").AccountStore);
+            Assert.IsAssignableFrom<FileChallengeStore>(sp.GetRequiredService<IOptionsMonitor<AcmeOrderOptions>>().Get("n").ChallengesStore);
+            Assert.Contains(sp.GetServices<ICertificateStore>(), x => x is FileCertificateStore s && s.NamedOption == "n");
+        }
+
+        [Fact]
+        public async Task Named_Clients_Get_Their_Own_Account_And_Challenge_Stores()
+        {
+            var rootA = LetsEncryptTestHelpers.NewTempDir();
+            var rootB = LetsEncryptTestHelpers.NewTempDir();
+            try
+            {
+                var services = CreateServicesWithoutStorage();
+                foreach (var (name, root) in new[] { ("a", rootA), ("b", rootB) })
+                {
+                    services.AddLetsEncryptClient(name)
+                        .ConfigureAcmeAccountWithFileStore(rootPath: Path.Combine(root, "acct"))
+                        .ConfigureAcmeOrderWithFileStore(rootPath: Path.Combine(root, "chal"));
+                }
+
+                using var sp = services.BuildServiceProvider();
+
+                foreach (var (name, root) in new[] { ("a", rootA), ("b", rootB) })
+                {
+                    await sp.GetRequiredService<IOptionsMonitor<AcmeAccountOptions>>().Get(name).AccountStore
+                        .SaveAsync(KeyFactory.NewKey(Certes.KeyAlgorithm.ES256), name + ".key", CancellationToken.None);
+                    await sp.GetRequiredService<IOptionsMonitor<AcmeOrderOptions>>().Get(name).ChallengesStore
+                        .SaveAsync("token", name + ".chal", CancellationToken.None);
+
+                    Assert.True(File.Exists(Path.Combine(root, "acct", name + ".key")));
+                    Assert.True(File.Exists(Path.Combine(root, "chal", name + ".chal")));
+                }
+            }
+            finally
+            {
+                Directory.Delete(rootA, true);
+                Directory.Delete(rootB, true);
+            }
+        }
+
+        [Fact]
+        public void Azure_Client_Resolves_Azure_Stores_At_Runtime()
+        {
+            var services = LetsEncryptTestHelpers.CreateServices();
+            services.AddLetsEncryptClient("n")
+                .ConfigureAcmeAccountWitAzureStorageStore()
+                .ConfigureCertificateWithAzureStorageStore();
+            using var sp = services.BuildServiceProvider();
+
+            var store = sp.GetRequiredService<IOptionsMonitor<AcmeAccountOptions>>().Get("n").AccountStore;
+
+            Assert.IsAssignableFrom<AzureAcmeAccountStore>(store);
+            Assert.True(store.Configured);
+
+            // read reflectively so this also compiles against older sources.
+            var clientName = store.GetType().GetProperty("ClientName");
+            Assert.NotNull(clientName);
+            Assert.Equal("n", clientName!.GetValue(store));
+
+            Assert.Contains(sp.GetServices<ICertificateStore>(), x => x is AzureCertificateStore);
+        }
+
+        [Fact]
         public void AddDnsChallengeResponse_Registers_Challenge_And_Binds_Auth_Options()
         {
             var settings = new Dictionary<string, string>
@@ -237,6 +304,14 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
             {
                 Directory.Delete(root, true);
             }
+        }
+
+        private static ServiceCollection CreateServicesWithoutStorage()
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build());
+            return services;
         }
     }
 }

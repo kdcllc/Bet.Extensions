@@ -56,7 +56,7 @@ namespace Bet.Extensions.UnitTest.DataProtection
         {
             var services = new ServiceCollection();
 
-            var result = services.AddDataProtectionAzureStorage(Config(new() { ["AzureDataProtection"] = "false" }));
+            var result = services.AddDataProtectionAzureStorage(Config(new () { ["AzureDataProtection"] = "false" }));
 
             Assert.Same(services, result);
             Assert.Empty(services);
@@ -67,7 +67,7 @@ namespace Bet.Extensions.UnitTest.DataProtection
         {
             var services = new ServiceCollection();
 
-            services.AddDataProtectionAzureStorage(Config(new()));
+            services.AddDataProtectionAzureStorage(Config(new ()));
 
             Assert.Empty(services);
         }
@@ -75,7 +75,7 @@ namespace Bet.Extensions.UnitTest.DataProtection
         [Fact]
         public void Enabled_Should_Register_KeyManagement_Setup_And_Bind_Options()
         {
-            var config = Config(new()
+            var config = Config(new ()
             {
                 ["AzureDataProtection"] = "true",
                 ["DataProtectionAzureStorage:KeyVaultKeyId"] = "https://vault.example.invalid/keys/k",
@@ -173,7 +173,7 @@ namespace Bet.Extensions.UnitTest.DataProtection
         {
             var handler = new Closer.DataProtectionStorageAccountTests.StubHandler();
             var o = new DataProtectionAzureStorageOptions { Name = "acct", Token = "sv=1&sig=a", ContainerName = "c", KeyBlobName = "b" };
-            typeof(DataProtectionAzureStorageOptions).GetProperty("ClientOptions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            typeof(DataProtectionAzureStorageOptions).GetProperty("ClientOptions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance) !
                 .SetValue(o, Closer.DataProtectionStorageAccountTests.Options(handler));
             var setup = new KeyManagementOptionsSetup(Microsoft.Extensions.Options.Options.Create(o), NullLogger<KeyManagementOptionsSetup>.Instance);
             var kmo = new KeyManagementOptions();

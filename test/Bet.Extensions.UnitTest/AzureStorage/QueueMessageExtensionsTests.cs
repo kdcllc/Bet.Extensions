@@ -35,7 +35,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         {
             var message = QueuesModelFactory.PeekedMessage("id", "{\"Name\":\"p\",\"Count\":1}", 0);
 
-            Assert.Equal("p", message.Convert<TestPayload>()!.Name);
+            Assert.Equal("p", message.Convert<TestPayload>() !.Name);
         }
 
         [Fact]
