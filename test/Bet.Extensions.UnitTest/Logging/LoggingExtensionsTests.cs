@@ -1,27 +1,24 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-
 using Bet.Extensions.Logging.Azure;
 using Bet.Extensions.Options;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-
 using Serilog;
-
-using ILogger = Microsoft.Extensions.Logging.ILogger;
-
 using Xunit;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace Bet.Extensions.UnitTest.Logging
 {
     public class LoggingExtensionsTests
     {
+        private const string ValidGuid = "8a6a3d2e-1f0b-4c1a-9a55-0c1d2e3f4a5b";
+
         [Fact]
         public void DebugConfigurations_Should_Not_Mutate_Configuration()
         {
-            var config = Build(new() { ["A:B"] = "1" });
+            var config = Build(new () { ["A:B"] = "1" });
 
             config.DebugConfigurations();
             config.DebugConfigurationsWithSerilog();
@@ -32,7 +29,7 @@ namespace Bet.Extensions.UnitTest.Logging
         [Fact]
         public void GetMaskedDebugView_Contains_Key_And_Masks_Value()
         {
-            var config = Build(new() { ["Secrets:Password"] = "s3cr3t-value-123" });
+            var config = Build(new () { ["Secrets:Password"] = "s3cr3t-value-123" });
 
             var view = config.GetMaskedDebugView();
 
@@ -43,7 +40,7 @@ namespace Bet.Extensions.UnitTest.Logging
         [Fact]
         public void GetMaskedDebugView_AllowList_Shows_Listed_Key_And_Masks_Others()
         {
-            var config = Build(new()
+            var config = Build(new ()
             {
                 ["Logging:LogLevel:Default"] = "Warning",
                 ["Secrets:Password"] = "s3cr3t-value-123",
@@ -59,7 +56,7 @@ namespace Bet.Extensions.UnitTest.Logging
         [Fact]
         public void GetMaskedDebugView_Empty_AllowList_Masks_Everything()
         {
-            var config = Build(new() { ["A:B"] = "visible" });
+            var config = Build(new () { ["A:B"] = "visible" });
 
             Assert.Contains("A:B=***", config.GetMaskedDebugView(Array.Empty<string>()));
             Assert.DoesNotContain("visible", config.GetMaskedDebugView(null));
@@ -68,7 +65,7 @@ namespace Bet.Extensions.UnitTest.Logging
         [Fact]
         public void DebugConfigurations_Does_Not_Write_Values_To_Console()
         {
-            var config = Build(new() { ["Secrets:Password"] = "s3cr3t-value-123" });
+            var config = Build(new () { ["Secrets:Password"] = "s3cr3t-value-123" });
             var original = Console.Out;
             using var sw = new System.IO.StringWriter();
             try
@@ -90,7 +87,7 @@ namespace Bet.Extensions.UnitTest.Logging
         {
             var lc = new LoggerConfiguration();
 
-            Assert.Same(lc, lc.AddOpenTelemetry(Build(new())));
+            Assert.Same(lc, lc.AddOpenTelemetry(Build(new ())));
         }
 
         [Fact]
@@ -105,10 +102,19 @@ namespace Bet.Extensions.UnitTest.Logging
         {
             var provider = new CapturingProvider();
             string? seen = null;
-            var config = Build(new() { ["OpenTelemetry:ConnectionString"] = "InstrumentationKey=" + ValidGuid });
+            var config = Build(new () { ["OpenTelemetry:ConnectionString"] = "InstrumentationKey=" + ValidGuid });
 
             using var logger = new LoggerConfiguration()
-                .AddOpenTelemetry(config, "OpenTelemetry", true, cs => { seen = cs; return LoggerFactory.Create(b => b.AddProvider(provider)); }, null)
+                .AddOpenTelemetry(
+                    config,
+                    "OpenTelemetry",
+                    true,
+                    cs =>
+                    {
+                        seen = cs;
+                        return LoggerFactory.Create(b => b.AddProvider(provider));
+                    },
+                    null)
                 .CreateLogger();
             logger.Information("hello");
 
@@ -121,9 +127,18 @@ namespace Bet.Extensions.UnitTest.Logging
         {
             string? endpoint = null;
             var factoryCalled = false;
-            var config = Build(new() { ["OpenTelemetry:OtlpEndpoint"] = "http://127.0.0.1:4317" });
+            var config = Build(new () { ["OpenTelemetry:OtlpEndpoint"] = "http://127.0.0.1:4317" });
 
-            new LoggerConfiguration().AddOpenTelemetry(config, "OpenTelemetry", true, _ => { factoryCalled = true; return LoggerFactory.Create(_ => { }); }, (_, e) => endpoint = e);
+            new LoggerConfiguration().AddOpenTelemetry(
+                config,
+                "OpenTelemetry",
+                true,
+                _ =>
+                {
+                    factoryCalled = true;
+                    return LoggerFactory.Create(_ => { });
+                },
+                (_, e) => endpoint = e);
 
             Assert.Equal("http://127.0.0.1:4317", endpoint);
             Assert.False(factoryCalled);
@@ -134,7 +149,16 @@ namespace Bet.Extensions.UnitTest.Logging
         {
             var called = false;
 
-            new LoggerConfiguration().AddOpenTelemetry(Build(new()), "OpenTelemetry", true, _ => { called = true; return LoggerFactory.Create(_ => { }); }, (_, _) => called = true);
+            new LoggerConfiguration().AddOpenTelemetry(
+                Build(new ()),
+                "OpenTelemetry",
+                true,
+                _ =>
+                {
+                    called = true;
+                    return LoggerFactory.Create(_ => { });
+                },
+                (_, _) => called = true);
 
             Assert.False(called);
         }
@@ -165,11 +189,35 @@ namespace Bet.Extensions.UnitTest.Logging
             Assert.Equal(string.Empty, o.OtlpEndpoint);
         }
 
-        private sealed record Entry(string Category, LogLevel Level, string Message, Exception? Exception, List<KeyValuePair<string, object?>> State);
+        private static IConfigurationRoot Build(Dictionary<string, string?> values)
+            => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+
+        // A class, not a record: StyleCop SA1201 crashes (AD0001) on record declarations.
+        private sealed class Entry
+        {
+            public Entry(string category, LogLevel level, string message, Exception? exception, List<KeyValuePair<string, object?>> state)
+            {
+                Category = category;
+                Level = level;
+                Message = message;
+                Exception = exception;
+                State = state;
+            }
+
+            public string Category { get; }
+
+            public LogLevel Level { get; }
+
+            public string Message { get; }
+
+            public Exception? Exception { get; }
+
+            public List<KeyValuePair<string, object?>> State { get; }
+        }
 
         private sealed class CapturingProvider : ILoggerProvider
         {
-            public List<Entry> Entries { get; } = new();
+            public List<Entry> Entries { get; } = new ();
 
             public ILogger CreateLogger(string categoryName) => new Capture(this, categoryName);
 
@@ -195,15 +243,10 @@ namespace Bet.Extensions.UnitTest.Logging
 
                 public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
                 {
-                    var kv = (state as IEnumerable<KeyValuePair<string, object?>>)?.ToList() ?? new();
+                    var kv = (state as IEnumerable<KeyValuePair<string, object?>>)?.ToList() ?? new ();
                     _p.Entries.Add(new Entry(_c, logLevel, formatter(state, exception), exception, kv));
                 }
             }
         }
-
-        private const string ValidGuid = "8a6a3d2e-1f0b-4c1a-9a55-0c1d2e3f4a5b";
-
-        private static IConfigurationRoot Build(Dictionary<string, string?> values)
-            => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 }

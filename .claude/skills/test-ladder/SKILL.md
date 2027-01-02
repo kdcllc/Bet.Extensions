@@ -98,6 +98,8 @@ this to the whole suite.
 
 All runs from the repo root: `dotnet test test/Bet.Extensions.UnitTest/Bet.Extensions.UnitTest.csproj --filter "FullyQualifiedName~<Namespace.or.Class>"`. Packages with no tests yet (Options, Logging, DataProtection, LetsEncrypt) treat rung 2 as a no-op and say so.
 
+netstandard2.0 guard (tests run only on net10.0): any task that changes `src/<Project>/` also runs `dotnet build src/<Project>/<Project>.csproj -f netstandard2.0 --no-incremental` at rungs 1–2 and reports its warning/error count; a netstandard2.0 build failure fails the rung.
+
 ### Discover extras
 
 Grep the test tree for imports of the changed module and add those files to the rung 2

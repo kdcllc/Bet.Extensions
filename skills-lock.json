@@ -1,8 +1,8 @@
 {
   "skills": {
     "agent-kit": {
-      "commit": "09f6f6411df88a679f26fe90d3cdd73557f4dec9",
-      "computedHash": "8e1baa299e97aadd5ca7838f269d91d91f1cd640493230ceee772134fb0f438a",
+      "commit": "3ac4228b3567b264e974bf282a15f0c0d5a9d22a",
+      "computedHash": "8d0e13463159abbefcbd04bd3461f697d0cee4b1610f8043cef4d06a42346124",
       "skillPath": "skills/agent-kit/SKILL.md",
       "source": "kdcllc/skills",
       "sourceType": "github"
@@ -11,6 +11,20 @@
       "commit": "ea868734db309b254d2aad21a2e6bc04b71f2304",
       "computedHash": "0b2a4fec896ffd99ee11fc47417705ad23e59575c1f67aa411abf3614743611e",
       "skillPath": "skills/csharp-xunit/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
+    "documentation-and-adrs": {
+      "commit": "abeb209c43eb9fff62ab078d48c16d8d11d6257c",
+      "computedHash": "893023c3ae9f2092950fdf39344a43bfb245f86018af312c86b0db0d8878762d",
+      "skillPath": "skills/documentation-and-adrs/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
+    "documentation-writer": {
+      "commit": "a76e5d427864407dd014a49602153da65083da3e",
+      "computedHash": "b2de0a266264b7a994d9bf1b771d3b35ab3780d16ccd658ffceb2936d3df1db6",
+      "skillPath": "skills/documentation-writer/SKILL.md",
       "source": "github/awesome-copilot",
       "sourceType": "github"
     },
@@ -26,6 +40,20 @@
       "computedHash": "750f8bf775744aeb5ac1a147f85b74ce8abf901216bf068724a4d30b22379021",
       "skillPath": "skills/dotnet-upgrade/SKILL.md",
       "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
+    "github-actions-hardening": {
+      "commit": "a76e5d427864407dd014a49602153da65083da3e",
+      "computedHash": "ce7df8e90622480a41ffae4a81c78dbf4de3a6965cc21a91693efdf15fb3284c",
+      "skillPath": "skills/github-actions-hardening/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
+    "github-actions-templates": {
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "3f572fc61fbe7f75e7b943e1a7c1453575675d3e2c924a3b53134a73dc81dda4",
+      "skillPath": "plugins/cicd-automation/skills/github-actions-templates/SKILL.md",
+      "source": "wshobson/agents",
       "sourceType": "github"
     },
     "multi-stage-dockerfile": {

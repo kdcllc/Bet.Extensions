@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 
+using Bet.Extensions.AzureStorage;
 using Bet.Extensions.AzureStorage.Options;
 using Bet.Extensions.LetsEncrypt.Account;
 using Bet.Extensions.LetsEncrypt.Account.Stores;
@@ -54,7 +55,9 @@ namespace Microsoft.Extensions.DependencyInjection
                 (options, sp) =>
                 {
                     configure?.Invoke(options, sp);
-                    options.AccountStore = sp.GetServices<IAcmeAccountStore>().First(x => x is FileAcmeAccountStore);
+                    options.AccountStore = sp.GetServices<IAcmeAccountStore>()
+                        .OfType<AcmeServiceCollectionExtensions.NamedFileAcmeAccountStore>()
+                        .First(x => x.ClientName == builder.Name);
                 });
 
             return builder;
@@ -80,13 +83,24 @@ namespace Microsoft.Extensions.DependencyInjection
                         options.Configured = true;
                     });
 
+            // Registered here, not in AddLetsEncryptClient, so that clients without Azure storage never construct it.
+            builder.Services.AddSingleton<IAcmeAccountStore, AcmeServiceCollectionExtensions.NamedAzureAcmeAccountStore>(sp =>
+            {
+                var options = sp.GetRequiredService<IOptionsMonitor<AzureAcmeAccountStoreOptions>>().Get(builder.Name);
+                var storage = sp.GetRequiredService<IStorageBlob<StorageBlobOptions>>();
+
+                return new AcmeServiceCollectionExtensions.NamedAzureAcmeAccountStore(builder.Name, Options.Options.Create(options), storage);
+            });
+
             builder.Services.AddChangeTokenOptions<AcmeAccountOptions>(
                 section,
                 builder.Name,
                 (options, sp) =>
                 {
                     configure?.Invoke(options, sp);
-                    options.AccountStore = sp.GetServices<IAcmeAccountStore>().First(x => x is AzureAcmeAccountStore);
+                    options.AccountStore = sp.GetServices<IAcmeAccountStore>()
+                        .OfType<AcmeServiceCollectionExtensions.NamedAzureAcmeAccountStore>()
+                        .First(x => x.ClientName == builder.Name);
                 });
 
             return builder;
@@ -123,7 +137,9 @@ namespace Microsoft.Extensions.DependencyInjection
                 (options, sp) =>
                 {
                     configure?.Invoke(options, sp);
-                    options.ChallengesStore = sp.GetServices<IAcmeChallengeStore>().First(x => x is FileChallengeStore);
+                    options.ChallengesStore = sp.GetServices<IAcmeChallengeStore>()
+                        .OfType<AcmeServiceCollectionExtensions.NamedFileChallengeStore>()
+                        .First(x => x.ClientName == builder.Name);
                 });
 
             return builder;
@@ -147,7 +163,9 @@ namespace Microsoft.Extensions.DependencyInjection
                 (options, sp) =>
                 {
                     configure?.Invoke(options, sp);
-                    options.ChallengesStore = sp.GetServices<IAcmeChallengeStore>().First(x => x is InMemoryChallengeStore);
+                    options.ChallengesStore = sp.GetServices<IAcmeChallengeStore>()
+                        .OfType<AcmeServiceCollectionExtensions.NamedInMemoryChallengeStore>()
+                        .First(x => x.ClientName == builder.Name);
                 });
 
             return builder;
@@ -172,6 +190,15 @@ namespace Microsoft.Extensions.DependencyInjection
                     options.NamedOption = builder.Name;
                     options.Configured = true;
                 });
+
+            // Registered here, not in AddLetsEncryptClient, so that clients without Azure storage never construct it.
+            builder.Services.AddSingleton<ICertificateStore, AzureCertificateStore>(sp =>
+            {
+                var options = sp.GetRequiredService<IOptionsMonitor<AzureCertificateStoreOptions>>().Get(builder.Name);
+                var storage = sp.GetRequiredService<IStorageBlob<StorageBlobOptions>>();
+
+                return new AzureCertificateStore(Options.Options.Create(options), storage);
+            });
 
             builder.Services.AddChangeTokenOptions(section, builder.Name, configure);
 

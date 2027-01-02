@@ -18,6 +18,8 @@ namespace Bet.Extensions.UnitTest.AzureVault
     [Collection("AzureVaultSeam")]
     public class AzureVaultKeyBuilderTests
     {
+        private const string Vault = "https://unit.vault.azure.net";
+
         [Fact]
         public void AddAzureKeyVault_With_Stub_Client_And_Prefix_Maps_Keys()
         {
@@ -217,7 +219,27 @@ namespace Bet.Extensions.UnitTest.AzureVault
             Assert.IsType<Azure.Identity.DefaultAzureCredential>(AzureVaultKeyBuilder.CreateCredential(none, preferClientSecret: false));
         }
 
-        private const string Vault = "https://unit.vault.azure.net";
+        [Fact]
+        public void AddAzureKeyVault_Without_Any_Section_Does_Not_Throw()
+        {
+            var builder = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string> { { "A", "1" } });
+
+            var root = AzureVaultKeyBuilder.AddAzureKeyVault(builder, "Development");
+
+            Assert.Equal("1", root["A"]);
+        }
+
+        [Fact]
+        public void AddAzureKeyVaults_With_Empty_Endpoints_Adds_No_Sources()
+        {
+            var builder = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string> { { "A", "1" } });
+
+            var root = AzureVaultKeyBuilder.AddAzureKeyVaults(builder, string.Empty, hostingEnviromentName: "Development");
+
+            Assert.Equal("1", root["A"]);
+            Assert.Single(builder.Sources);
+            Assert.Single(root.Providers);
+        }
 
         private static IConfigurationBuilder Builder(bool withBaseUrl = true)
         {
@@ -284,28 +306,6 @@ namespace Bet.Extensions.UnitTest.AzureVault
 
             public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
                 => new ValueTask<AccessToken>(GetToken(requestContext, cancellationToken));
-        }
-
-        [Fact]
-        public void AddAzureKeyVault_Without_Any_Section_Does_Not_Throw()
-        {
-            var builder = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string> { { "A", "1" } });
-
-            var root = AzureVaultKeyBuilder.AddAzureKeyVault(builder, "Development");
-
-            Assert.Equal("1", root["A"]);
-        }
-
-        [Fact]
-        public void AddAzureKeyVaults_With_Empty_Endpoints_Adds_No_Sources()
-        {
-            var builder = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string> { { "A", "1" } });
-
-            var root = AzureVaultKeyBuilder.AddAzureKeyVaults(builder, string.Empty, hostingEnviromentName: "Development");
-
-            Assert.Equal("1", root["A"]);
-            Assert.Single(builder.Sources);
-            Assert.Single(root.Providers);
         }
     }
 }

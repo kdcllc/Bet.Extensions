@@ -60,7 +60,7 @@ namespace Bet.Extensions.UnitTest.Closer
                 KeyBlobName = "keys.xml",
             };
             typeof(DataProtectionAzureStorageOptions)
-                .GetProperty("Credential", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetProperty("Credential", BindingFlags.NonPublic | BindingFlags.Instance) !
                 .SetValue(opts, cred);
             var client = GetClient(opts);
 
@@ -82,7 +82,7 @@ namespace Bet.Extensions.UnitTest.Closer
             var handler = new StubHandler();
             var opts = new DataProtectionAzureStorageOptions { Name = "msiacct", ContainerName = "cont", KeyBlobName = "keys.xml" };
             typeof(DataProtectionAzureStorageOptions)
-                .GetProperty("Credential", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetProperty("Credential", BindingFlags.NonPublic | BindingFlags.Instance) !
                 .SetValue(opts, cred);
             var client = GetClient(opts, Options(handler));
 
@@ -128,13 +128,13 @@ namespace Bet.Extensions.UnitTest.Closer
         private static BlobClient GetClient(DataProtectionAzureStorageOptions o, BlobClientOptions? co = null)
         {
             var setup = new KeyManagementOptionsSetup(Microsoft.Extensions.Options.Options.Create(o), NullLogger<KeyManagementOptionsSetup>.Instance);
-            var m = typeof(KeyManagementOptionsSetup).GetMethod("CreateBlobClient", BindingFlags.NonPublic | BindingFlags.Instance)!;
-            return (BlobClient)m.Invoke(setup, new object?[] { o, co })!;
+            var m = typeof(KeyManagementOptionsSetup).GetMethod("CreateBlobClient", BindingFlags.NonPublic | BindingFlags.Instance) !;
+            return (BlobClient)m.Invoke(setup, new object?[] { o, co }) !;
         }
 
         internal sealed class StubHandler : System.Net.Http.HttpMessageHandler
         {
-            public System.Collections.Generic.List<System.Net.Http.HttpRequestMessage> Requests { get; } = new();
+            public System.Collections.Generic.List<System.Net.Http.HttpRequestMessage> Requests { get; } = new ();
 
             protected override System.Net.Http.HttpResponseMessage Send(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
                 => SendAsync(request, cancellationToken).GetAwaiter().GetResult();
@@ -158,7 +158,7 @@ namespace Bet.Extensions.UnitTest.Closer
             }
 
             public override System.Threading.Tasks.ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, System.Threading.CancellationToken cancellationToken)
-                => new(GetToken(requestContext, cancellationToken));
+                => new (GetToken(requestContext, cancellationToken));
         }
     }
 }

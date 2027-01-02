@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -61,11 +62,71 @@ namespace Bet.Extensions.UnitTest.HealthChecks
         }
 
         [Fact]
-        public void SocketHealthPublisher_Dispose_Is_Idempotent()
+        public void SocketHealthPublisher_Dispose_Is_Idempotent() // characterization
         {
             var publisher = new SocketHealthCheckPublisher(0, new ListLogger<SocketHealthCheckPublisher>());
             publisher.Dispose();
             publisher.Dispose();
+        }
+
+        // characterization
+        [Fact]
+        public async Task SocketHealthPublisher_Publish_After_Dispose_Does_Not_Start_Listener()
+        {
+            var logger = new ListLogger<SocketHealthCheckPublisher>();
+            var publisher = new SocketHealthCheckPublisher(0, logger);
+            var report = new HealthReport(new Dictionary<string, HealthReportEntry>(), HealthStatus.Healthy, TimeSpan.Zero);
+            publisher.Dispose();
+
+            await publisher.PublishAsync(report, CancellationToken.None);
+            await Task.Delay(100); // a wrongly started listener would have logged by now
+
+            Assert.Empty(logger.Levels); // neither Critical nor "Waiting for a connection"
+        }
+
+        // characterization: the race may pass by chance without the lock.
+        [Fact]
+        public async Task SocketHealthPublisher_Concurrent_Publish_And_Dispose_Leaves_No_Listener()
+        {
+            var report = new HealthReport(new Dictionary<string, HealthReportEntry>(), HealthStatus.Healthy, TimeSpan.Zero);
+            var unobserved = new ConcurrentQueue<string>();
+            EventHandler<UnobservedTaskExceptionEventArgs> handler = (_, e) =>
+            {
+                // the event is process wide: keep only faults from the publisher or its listener.
+                var text = e.Exception.ToString();
+                if (text.Contains("SocketHealthCheckPublisher") || text.Contains("TcpListener"))
+                {
+                    unobserved.Enqueue(text);
+                }
+            };
+            TaskScheduler.UnobservedTaskException += handler;
+            try
+            {
+                for (var i = 0; i < 50; i++)
+                {
+                    var port = GetFreePort();
+                    var logger = new ListLogger<SocketHealthCheckPublisher>();
+                    var publisher = new SocketHealthCheckPublisher(port, logger);
+
+                    await Task.WhenAll(
+                        Task.Run(() => publisher.PublishAsync(report, CancellationToken.None)),
+                        Task.Run(() => publisher.Dispose()));
+
+                    using var client = new TcpClient();
+                    await Assert.ThrowsAnyAsync<SocketException>(() => client.ConnectAsync(IPAddress.Loopback, port));
+                    Assert.DoesNotContain(logger.Levels, l => l >= LogLevel.Error);
+                }
+
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+
+                Assert.Empty(unobserved);
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= handler;
+            }
         }
 
         [Fact]
@@ -337,11 +398,17 @@ namespace Bet.Extensions.UnitTest.HealthChecks
 
         private sealed class ListLoggerProvider : ILoggerProvider
         {
-            private readonly List<(LogLevel Level, string Category, string Message)> _entries = new();
+            private readonly List<(LogLevel Level, string Category, string Message)> _entries = new ();
 
             public IReadOnlyList<(LogLevel Level, string Category, string Message)> Entries
             {
-                get { lock (_entries) { return _entries.ToArray(); } }
+                get
+                {
+                    lock (_entries)
+                    {
+                        return _entries.ToArray();
+                    }
+                }
             }
 
             public ILogger CreateLogger(string categoryName) => new Sink(_entries, categoryName);
@@ -369,18 +436,27 @@ namespace Bet.Extensions.UnitTest.HealthChecks
                 public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
                 {
                     var message = formatter(state, exception) + (exception is null ? string.Empty : " " + exception.GetType().Name);
-                    lock (_list) { _list.Add((logLevel, _category, message)); }
+                    lock (_list)
+                    {
+                        _list.Add((logLevel, _category, message));
+                    }
                 }
             }
         }
 
         private sealed class ListLogger<T> : ILogger<T>
         {
-            private readonly List<LogLevel> _levels = new();
+            private readonly List<LogLevel> _levels = new ();
 
             public IReadOnlyList<LogLevel> Levels
             {
-                get { lock (_levels) { return _levels.ToArray(); } }
+                get
+                {
+                    lock (_levels)
+                    {
+                        return _levels.ToArray();
+                    }
+                }
             }
 
             public IDisposable? BeginScope<TState>(TState state)
@@ -390,7 +466,10 @@ namespace Bet.Extensions.UnitTest.HealthChecks
 
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             {
-                lock (_levels) { _levels.Add(logLevel); }
+                lock (_levels)
+                {
+                    _levels.Add(logLevel);
+                }
             }
         }
     }

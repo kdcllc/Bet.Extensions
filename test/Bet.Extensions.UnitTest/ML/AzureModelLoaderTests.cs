@@ -35,6 +35,15 @@ namespace Bet.Extensions.UnitTest.ML
         };
 
         [Fact]
+        public async Task SaveResultAsync_Complex_RoundTrips_Through_Loader()
+        {
+            var result = await SaveThenLoadResultAsync(new EvaluationResult { Name = "spam", Accuracy = 0.9 });
+
+            Assert.Equal("spam", result.Name);
+            Assert.Equal(0.9, result.Accuracy);
+        }
+
+        [Fact]
         public async Task LoadAsync_ReturnsBlobStream()
         {
             var blob = new Mock<IStorageBlob<StorageBlobOptions>>();
@@ -85,7 +94,26 @@ namespace Bet.Extensions.UnitTest.ML
 
             await loader.SaveResultAsync(result, CancellationToken.None);
 
-            blob.Verify(b => b.AddAsync("spam", (object)result, "spam.json", It.IsAny<CancellationToken>()), Times.Once);
+            blob.Verify(
+                b => b.AddAsync(
+                    "spam",
+                    It.Is<byte[]>(x => Encoding.UTF8.GetString(x) == "{\"Accuracy\":0.9}"),
+                    "spam.json",
+                    "application/json",
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task SaveResultAsync_Enum_RoundTrips_Through_Loader()
+        {
+            Assert.Equal(DayOfWeek.Friday, await SaveThenLoadResultAsync(DayOfWeek.Friday));
+        }
+
+        [Fact]
+        public async Task SaveResultAsync_String_RoundTrips_Through_Loader()
+        {
+            Assert.Equal("say \"hi\"", await SaveThenLoadResultAsync("say \"hi\""));
         }
 
         [Fact]
@@ -191,6 +219,31 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.Throws<InvalidOperationException>(() => loader.GetModel());
             Assert.Throws<InvalidOperationException>(() => loader.GetReloadToken());
             loader.Dispose();
+        }
+
+        private static async Task<T> SaveThenLoadResultAsync<T>(T value)
+        {
+            var stored = default(byte[]);
+            var blob = new Mock<IStorageBlob<StorageBlobOptions>>();
+            blob.Setup(b => b.AddAsync("spam", It.IsAny<byte[]>(), "spam.json", "application/json", It.IsAny<CancellationToken>()))
+                .Callback<string, byte[], string, string, CancellationToken>((_, bytes, __, ___, ____) => stored = bytes)
+                .ReturnsAsync("spam.json");
+            blob.Setup(b => b.GetAsync("spam", "spam.json", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => new MemoryStream(stored!));
+            using var loader = new AzureStorageModelLoader(blob.Object, NullLogger<AzureStorageModelLoader>.Instance);
+            loader.Setup(Opts);
+
+            await loader.SaveResultAsync(value, CancellationToken.None);
+            Assert.NotNull(stored);
+
+            return await loader.LoadeResultAsync<T>(CancellationToken.None);
+        }
+
+        private sealed class EvaluationResult
+        {
+            public string Name { get; set; } = string.Empty;
+
+            public double Accuracy { get; set; }
         }
     }
 }

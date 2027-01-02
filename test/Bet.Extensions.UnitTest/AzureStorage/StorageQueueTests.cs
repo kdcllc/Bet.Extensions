@@ -180,7 +180,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             _queue.Setup(q => q.ReceiveMessagesAsync(1, _defaultVisibility, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(StorageTestHelpers.Resp(new[] { m1, m2 }));
 
-            var result = (await _sut.GetManyAsync(0, true))!.ToList();
+            var result = (await _sut.GetManyAsync(0, true)) !.ToList();
 
             Assert.Equal(new[] { m1, m2 }, result);
             _queue.Verify(q => q.DeleteMessageAsync(m1.MessageId, m1.PopReceipt, It.IsAny<CancellationToken>()), Times.Once);
@@ -209,7 +209,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
                     Msg("{\"Name\":\"b\",\"Count\":2}"),
                 }));
 
-            var result = (await _sut.GetManyAsync<TestPayload>(2))!.ToList();
+            var result = (await _sut.GetManyAsync<TestPayload>(2)) !.ToList();
 
             Assert.Equal(new[] { "a", "b" }, result.Select(r => r.Name));
         }
@@ -248,7 +248,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             _queue.Setup(q => q.PeekMessagesAsync(1, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(StorageTestHelpers.Resp(new[] { QueuesModelFactory.PeekedMessage("id", "{\"Name\":\"peek\",\"Count\":0}", 0) }));
 
-            var result = (await _sut.PeekAsync<TestPayload>())!.ToList();
+            var result = (await _sut.PeekAsync<TestPayload>()) !.ToList();
 
             Assert.Equal("peek", Assert.Single(result).Name);
         }

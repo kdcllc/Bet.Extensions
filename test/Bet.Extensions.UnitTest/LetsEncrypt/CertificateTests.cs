@@ -14,11 +14,12 @@ using Bet.Extensions.LetsEncrypt.Certificates.Stores;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using MsOptions = Microsoft.Extensions.Options.Options;
 
 using Moq;
 
 using Xunit;
+
+using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace Bet.Extensions.UnitTest.LetsEncrypt
 {

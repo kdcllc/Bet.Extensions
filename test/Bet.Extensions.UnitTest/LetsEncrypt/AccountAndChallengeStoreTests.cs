@@ -3,32 +3,20 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Bet.Extensions.AzureStorage;
 using Bet.Extensions.AzureStorage.Options;
 using Bet.Extensions.LetsEncrypt.Account.Stores;
 using Bet.Extensions.LetsEncrypt.Order.Stores;
-
 using Certes;
-
 using Microsoft.Extensions.Options;
-using MsOptions = Microsoft.Extensions.Options.Options;
-
 using Moq;
-
 using Xunit;
+using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace Bet.Extensions.UnitTest.LetsEncrypt
 {
     public class AccountAndChallengeStoreTests
     {
-        public class Item
-        {
-            public string Token { get; set; }
-
-            public int Count { get; set; }
-        }
-
         [Fact]
         public async Task FileAccountStore_Save_Load_Roundtrips_Key()
         {
@@ -153,6 +141,13 @@ namespace Bet.Extensions.UnitTest.LetsEncrypt
             {
                 Directory.Delete(root, true);
             }
+        }
+
+        public class Item
+        {
+            public string Token { get; set; }
+
+            public int Count { get; set; }
         }
     }
 }

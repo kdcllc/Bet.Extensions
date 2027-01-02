@@ -80,6 +80,8 @@ Decision gate: multiple approaches → present tradeoffs and **wait**.
 | Unit tests (`test/Bet.Extensions.UnitTest`) | test-ladder, csharp-xunit | — |
 | Build / TFM / package upgrades (`build/*.props`, `*.csproj` TargetFramework) | dotnet-upgrade, dotnet-best-practices | — |
 | Containers (`Dockerfile`, `docker-compose*.yml`, `.devcontainer/`) | multi-stage-dockerfile | — |
+| CI workflows (`.github/workflows/`, `.github/scripts/`) | github-actions-templates, github-actions-hardening | — |
+| Docs (`docs/`, `README.md`, `src/<Project>/README.md`, `CHANGELOG.md`) | documentation-writer, documentation-and-adrs | — |
 Plus the ground truth (README.md) and the package's `src/<Project>/README.md` for any package task.
 
 ## Phase 3 — Goal evaluation (loop until PASS)

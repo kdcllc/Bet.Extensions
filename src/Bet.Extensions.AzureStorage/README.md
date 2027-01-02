@@ -81,6 +81,13 @@ By default the following roles are not assigned:
 - Storage Blob Data Contributor
 - Storage Queue Data Contributor
 
+### How `StorageBlob` stores and reads values
+
+- `AddAsync` with an `object` stores a simple value (for example a string, number, enum, `Guid`, `TimeSpan`, `DateTime` or `DateTimeOffset`) as its text with content type `text/plain`; any other object is serialized as JSON with `application/json`.
+- `DateTimeOffset` is written in the invariant "O" format; other simple values use their `ToString()` text, so numbers and dates follow the current culture.
+- `GetAsync<T>` parses the text back for a simple `T` (including `Nullable<T>`) in the current culture, and deserializes JSON for any other `T`. Blank content returns `default`.
+- Enums are stored by name. The legacy numeric form, optionally quoted, is still accepted on read.
+
 ### AspNetCore StaticFilesOptions as Azure Storage Blob Container
 
 1. Make sure that default configuration exists for the storage account.

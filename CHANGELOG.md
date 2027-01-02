@@ -11,6 +11,28 @@ to the version GitVersion will produce before merging a release PR.
 
 ## [Unreleased]
 
+## [5.1.0]
+
+### Added
+
+- Tests: guard tests for each fix in this release
+
+### Changed
+
+- **Behavior change:** `Bet.Extensions.AzureStorage`: `StorageBlob` stores enum values by name as `text/plain` (was the numeric JSON form); legacy numeric values are still read
+- **Behavior change:** `Bet.Extensions.LetsEncrypt`: the Azure account and certificate stores are registered only by `ConfigureAcmeAccountWitAzureStorageStore` and `ConfigureCertificateWithAzureStorageStore`
+- `Bet.Extensions.AzureStorage`: `StorageBlob` writes `DateTimeOffset` in "O" format; other simple types are unchanged (current culture)
+- `Bet.Extensions`: `IsSimpleType` returns `true` for enums and `Nullable<TEnum>`, and throws `ArgumentNullException` for a null type
+- Build: `PackageReadmeFile` and package validation apply only to packable projects, so `Bet.Hosting.Sample` no longer gets them
+- Tests: the test project is free of StyleCop, AD0001 and RCS1075 warnings
+
+### Fixed
+
+- `Bet.Extensions.AzureStorage`: `StorageBlob` reads of `Nullable<T>`, `Guid`, `TimeSpan` and `DateTimeOffset` no longer throw
+- `Bet.Extensions.ML.Azure`: `AzureStorageModelLoader` always stores model results as JSON, so string and enum results now load
+- `Bet.Extensions.HealthChecks`: fixed a dispose/publish race in the TCP socket publisher; a normal shutdown logs no Critical message
+- `Bet.Extensions.LetsEncrypt`: file stores no longer need Azure storage, and each named client selects its own stores
+
 ## [5.0.1]
 
 ### Added

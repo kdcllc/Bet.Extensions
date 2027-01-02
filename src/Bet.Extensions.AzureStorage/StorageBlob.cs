@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -199,7 +200,7 @@ namespace Bet.Extensions.AzureStorage
             {
                 // Assumption: Item was stored 'raw' and not serialized as Json.
                 //             No need to do anything special, just use the current data.
-                return (T)Convert.ChangeType(data, typeof(T));
+                return (T)ConvertFromText(data, typeof(T));
             }
 
             // Assumption: Item was probably serialized (because it was not a simple type), so we now deserialize it.
@@ -307,7 +308,7 @@ namespace Bet.Extensions.AzureStorage
             if (item.GetType().IsSimpleType())
             {
                 // No need to convert this item to json.
-                data = item.ToString() ?? string.Empty;
+                data = ConvertToText(item);
                 contentType = "text/plain";
             }
             else
@@ -541,6 +542,51 @@ namespace Bet.Extensions.AzureStorage
             _namedContainers.AddOrUpdate(named, createdContainer, (_, __) => createdContainer);
 
             return createdContainer;
+        }
+
+        private static object ConvertFromText(string data, Type type)
+        {
+            var underlying = Nullable.GetUnderlyingType(type) ?? type;
+
+            if (underlying.IsEnum)
+            {
+                // Accepts the name as well as the legacy Json form (a number, optionally quoted).
+                var value = data.Trim();
+                if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"')
+                {
+                    value = value.Substring(1, value.Length - 2);
+                }
+
+                return Enum.Parse(underlying, value, ignoreCase: true);
+            }
+
+            if (underlying == typeof(Guid))
+            {
+                return Guid.Parse(data);
+            }
+
+            if (underlying == typeof(TimeSpan))
+            {
+                return TimeSpan.Parse(data, CultureInfo.CurrentCulture);
+            }
+
+            if (underlying == typeof(DateTimeOffset))
+            {
+                return DateTimeOffset.Parse(data, CultureInfo.CurrentCulture, DateTimeStyles.None);
+            }
+
+            return Convert.ChangeType(data, underlying);
+        }
+
+        private static string ConvertToText(object item)
+        {
+            // "O" keeps sub-second precision; every other simple type keeps its current-culture text.
+            if (item is DateTimeOffset dateTimeOffset)
+            {
+                return dateTimeOffset.ToString("O", CultureInfo.InvariantCulture);
+            }
+
+            return item.ToString() ?? string.Empty;
         }
 
         private async Task<BlobContainerClient> CreateBlobContainerClient(

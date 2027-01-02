@@ -17,32 +17,6 @@ using Moq;
 
 namespace Bet.Extensions.UnitTest.AzureStorage
 {
-    /// <summary>
-    /// Test entity used by the table tests.
-    /// </summary>
-    public class TestEntity : ITableEntity
-    {
-        public string PartitionKey { get; set; } = string.Empty;
-
-        public string RowKey { get; set; } = string.Empty;
-
-        public DateTimeOffset? Timestamp { get; set; }
-
-        public ETag ETag { get; set; }
-
-        public string Value { get; set; } = string.Empty;
-    }
-
-    /// <summary>
-    /// Test payload used by the queue and blob tests.
-    /// </summary>
-    public class TestPayload
-    {
-        public string Name { get; set; } = string.Empty;
-
-        public int Count { get; set; }
-    }
-
     internal static class StorageTestHelpers
     {
         public const string DevConnectionString = "UseDevelopmentStorage=true";
@@ -64,8 +38,8 @@ namespace Bet.Extensions.UnitTest.AzureStorage
 
         public static void Inject<TValue>(object target, string field, string key, TValue value)
         {
-            var info = target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!;
-            var dict = (ConcurrentDictionary<string, TValue>)info.GetValue(target)!;
+            var info = target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance) !;
+            var dict = (ConcurrentDictionary<string, TValue>)info.GetValue(target) !;
             dict[key] = value;
         }
 

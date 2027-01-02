@@ -20,34 +20,6 @@ namespace Bet.Extensions.UnitTest.AzureAppConfig
 {
     public class AzureAppConfigWorkerTests
     {
-        private sealed class RefresherProvider : ConfigurationProvider, IConfigurationRefresher
-        {
-            public int Refreshes;
-
-            public Uri AppConfigurationEndpoint => new Uri("https://x.azconfig.io");
-
-            public Task RefreshAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-            public void ProcessPushNotification(PushNotification pushNotification, TimeSpan? maxDelay) { }
-
-            public void SetDirty(TimeSpan? maxDelay) { }
-
-            public Task<bool> TryRefreshAsync(CancellationToken cancellationToken)
-            {
-                Interlocked.Increment(ref Refreshes);
-                return Task.FromResult(true);
-            }
-        }
-
-        private sealed class Source : IConfigurationSource
-        {
-            private readonly IConfigurationProvider _provider;
-
-            public Source(IConfigurationProvider provider) => _provider = provider;
-
-            public IConfigurationProvider Build(IConfigurationBuilder builder) => _provider;
-        }
-
         [Fact]
         public void Ctor_Throws_When_Configuration_Is_Not_A_Root()
         {
@@ -94,7 +66,7 @@ namespace Bet.Extensions.UnitTest.AzureAppConfig
 
             // Poll instead of a fixed delay: CI runners can be slow to schedule the timer loop.
             var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (Volatile.Read(ref refresher.Refreshes) < 2 && DateTime.UtcNow < deadline)
+            while (refresher.Refreshes < 2 && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(20);
             }
@@ -123,6 +95,40 @@ namespace Bet.Extensions.UnitTest.AzureAppConfig
             var mock = new Mock<IOptionsMonitor<AzureAppConfigurationWorkerOptions>>();
             mock.Setup(m => m.CurrentValue).Returns(new AzureAppConfigurationWorkerOptions { RefreshInterval = interval });
             return mock.Object;
+        }
+
+        private sealed class RefresherProvider : ConfigurationProvider, IConfigurationRefresher
+        {
+            private int _refreshes;
+
+            public int Refreshes => Volatile.Read(ref _refreshes);
+
+            public Uri AppConfigurationEndpoint => new Uri("https://x.azconfig.io");
+
+            public Task RefreshAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+            public void ProcessPushNotification(PushNotification pushNotification, TimeSpan? maxDelay)
+            {
+            }
+
+            public void SetDirty(TimeSpan? maxDelay)
+            {
+            }
+
+            public Task<bool> TryRefreshAsync(CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref _refreshes);
+                return Task.FromResult(true);
+            }
+        }
+
+        private sealed class Source : IConfigurationSource
+        {
+            private readonly IConfigurationProvider _provider;
+
+            public Source(IConfigurationProvider provider) => _provider = provider;
+
+            public IConfigurationProvider Build(IConfigurationBuilder builder) => _provider;
         }
     }
 }

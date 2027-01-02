@@ -9,11 +9,6 @@ namespace Bet.Extensions.UnitTest.Options
 {
     public class ConfigureOptionsMissingConfigurationTests
     {
-        public class Sample
-        {
-            public string? Value { get; set; }
-        }
-
         [Fact]
         public void ConfigureOptions_Without_IConfiguration_Throws_On_Value_Resolution()
         {
@@ -24,6 +19,11 @@ namespace Bet.Extensions.UnitTest.Options
             using var provider = services.BuildServiceProvider();
 
             Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IOptions<Sample>>().Value);
+        }
+
+        public class Sample
+        {
+            public string? Value { get; set; }
         }
     }
 }

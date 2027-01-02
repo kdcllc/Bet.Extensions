@@ -11,15 +11,6 @@ namespace Bet.Extensions.UnitTest.ML
 {
     public class CsvRecordMapperTests
     {
-        public class Row
-        {
-            public string? Name { get; set; }
-
-            public int Count { get; set; }
-
-            public double? Score { get; set; }
-        }
-
         [Fact]
         public void CsvReadOptions_Rejects_Empty_Delimiter_And_Null_Culture()
         {
@@ -54,21 +45,6 @@ namespace Bet.Extensions.UnitTest.ML
             Assert.Equal("alpha", rows[0].Name);
             Assert.Equal(7, rows[0].Count);
             Assert.Equal(8, rows[1].Count);
-        }
-
-        // Derived is declared first on purpose: its MetadataTokens are lower than the base type's.
-        public class DerivedRow : BaseRow
-        {
-            public string? Third { get; set; }
-
-            public int Fourth { get; set; }
-        }
-
-        public class BaseRow
-        {
-            public string? First { get; set; }
-
-            public int Second { get; set; }
         }
 
         [Fact]
@@ -183,6 +159,30 @@ namespace Bet.Extensions.UnitTest.ML
             }
 
             return CsvRecordMapper.Read<Row>(new StringReader(csv), options);
+        }
+
+        public class Row
+        {
+            public string? Name { get; set; }
+
+            public int Count { get; set; }
+
+            public double? Score { get; set; }
+        }
+
+        // Derived is declared first on purpose: its MetadataTokens are lower than the base type's.
+        public class DerivedRow : BaseRow
+        {
+            public string? Third { get; set; }
+
+            public int Fourth { get; set; }
+        }
+
+        public class BaseRow
+        {
+            public string? First { get; set; }
+
+            public int Second { get; set; }
         }
     }
 }

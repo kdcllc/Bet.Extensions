@@ -2,14 +2,11 @@ using System;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Bet.Extensions.LetsEncrypt.Certificates.Stores;
-
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using MsOptions = Microsoft.Extensions.Options.Options;
-
 using Xunit;
+using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace Bet.Extensions.UnitTest.LetsEncrypt
 {

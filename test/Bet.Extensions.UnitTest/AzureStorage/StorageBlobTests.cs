@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -70,19 +71,6 @@ namespace Bet.Extensions.UnitTest.AzureStorage
             Assert.Equal("certs", container.Name);
             Assert.Equal(string.Empty, blobOptions.ContainerName);
             Assert.All(requests, r => Assert.Equal("/certs", r.AbsolutePath));
-        }
-
-        private sealed class StubHandler : System.Net.Http.HttpMessageHandler
-        {
-            private readonly List<Uri> _requests;
-
-            public StubHandler(List<Uri> requests) => _requests = requests;
-
-            protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
-            {
-                _requests.Add(request.RequestUri!);
-                return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Created) { Content = new System.Net.Http.StringContent(string.Empty) });
-            }
         }
 
         [Fact]
@@ -281,7 +269,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         {
             var blob = StorageTestHelpers.Blob("bytes");
             _container.Setup(c => c.GetBlobClient("bytes")).Returns(blob.Object);
-            byte[]? uploaded = null;
+            var uploaded = default(byte[]);
             blob.Setup(b => b.UploadAsync(It.IsAny<Stream>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
                 .Callback<Stream, BlobUploadOptions, CancellationToken>((s, _, __) =>
                 {
@@ -350,6 +338,129 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         }
 
         [Fact]
+        public async Task AddAsync_Enum_Writes_Name_As_Plain_Text()
+        {
+            var blob = StorageTestHelpers.Blob("e");
+            _container.Setup(c => c.GetBlobClient("e")).Returns(blob.Object);
+            string? text = null;
+            blob.Setup(b => b.UploadAsync(It.IsAny<Stream>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
+                .Callback<Stream, BlobUploadOptions, CancellationToken>((s, _, __) => text = new StreamReader(s).ReadToEnd())
+                .ReturnsAsync((Azure.Response<BlobContentInfo>)null!);
+
+            await _sut.AddAsync(string.Empty, (object)DayOfWeek.Friday, "e");
+
+            Assert.Equal("Friday", text);
+            blob.Verify(b => b.UploadAsync(It.IsAny<Stream>(), It.Is<BlobUploadOptions>(o => o.HttpHeaders.ContentType == "text/plain"), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task GetAsync_Enum_Reads_Name()
+        {
+            SetupBlobContent("k", "Friday");
+
+            Assert.Equal(DayOfWeek.Friday, await _sut.GetAsync<DayOfWeek>("k", "k"));
+        }
+
+        // characterization: the legacy numeric Json form was readable before the enum change.
+        [Fact]
+        public async Task GetAsync_Enum_Reads_Legacy_Number()
+        {
+            SetupBlobContent("k", "\"2\"");
+            Assert.Equal(DayOfWeek.Tuesday, await _sut.GetAsync<DayOfWeek>("k", "k"));
+
+            SetupBlobContent("k", "2");
+            Assert.Equal(DayOfWeek.Tuesday, await _sut.GetAsync<DayOfWeek>("k", "k"));
+        }
+
+        [Fact]
+        public async Task GetAsync_Nullable_Enum_Reads_Name()
+        {
+            SetupBlobContent("k", "Tuesday");
+
+            Assert.Equal(DayOfWeek.Tuesday, await _sut.GetAsync<DayOfWeek?>("k", "k"));
+        }
+
+        [Fact]
+        public async Task Guid_RoundTrips()
+        {
+            var value = Guid.NewGuid();
+
+            Assert.Equal(value, await RoundTripAsync(value));
+        }
+
+        [Fact]
+        public async Task TimeSpan_RoundTrips()
+        {
+            var value = new TimeSpan(1, 2, 3, 4, 567) + TimeSpan.FromTicks(8901);
+
+            Assert.Equal(value, await RoundTripAsync(value));
+        }
+
+        [Fact]
+        public async Task DateTimeOffset_RoundTrips_Ticks_And_Offset()
+        {
+            var value = new DateTimeOffset(2026, 3, 4, 5, 6, 7, 123, TimeSpan.FromMinutes(330)).AddTicks(4567);
+
+            var result = await RoundTripAsync(value);
+
+            Assert.Equal(value.Ticks, result.Ticks);
+            Assert.Equal(value.Offset, result.Offset);
+        }
+
+        [Fact]
+        public async Task Nullable_Int_RoundTrips()
+        {
+            Assert.Equal(5, await RoundTripAsync<int?>(5));
+        }
+
+        // characterization: decimals keep their current-culture text.
+        [Fact]
+        public async Task Decimal_Under_German_Culture_Is_Stored_With_Comma_And_Reads_Back()
+        {
+            var previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                var blob = StorageTestHelpers.Blob("d");
+                _container.Setup(c => c.GetBlobClient("d")).Returns(blob.Object);
+                string? text = null;
+                blob.Setup(b => b.UploadAsync(It.IsAny<Stream>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
+                    .Callback<Stream, BlobUploadOptions, CancellationToken>((s, _, __) => text = new StreamReader(s).ReadToEnd())
+                    .ReturnsAsync((Azure.Response<BlobContentInfo>)null!);
+
+                await _sut.AddAsync(string.Empty, (object)1.5m, "d");
+                Assert.Equal("1,5", text);
+
+                SetupBlobContent("d", text!);
+                Assert.Equal(1.5m, await _sut.GetAsync<decimal>("k", "d"));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+            }
+        }
+
+        // characterization: an unknown name is rejected (ArgumentException now, JsonException before).
+        [Fact]
+        public async Task GetAsync_Enum_Unknown_Name_Throws()
+        {
+            SetupBlobContent("k", "NotAMember");
+
+            var ex = await Assert.ThrowsAnyAsync<Exception>(() => _sut.GetAsync<DayOfWeek>("k", "k"));
+
+            Assert.True(ex is ArgumentException || ex is Newtonsoft.Json.JsonException, ex.ToString());
+        }
+
+        // characterization: undefined numbers are accepted, as on the legacy Json path.
+        [Fact]
+        public async Task GetAsync_Enum_Undefined_Number_Is_Accepted()
+        {
+            SetupBlobContent("k", "99");
+
+            Assert.Equal((DayOfWeek)99, await _sut.GetAsync<DayOfWeek>("k", "k"));
+        }
+
+        [Fact]
         public async Task AddAsync_Rejects_Null_Arguments()
         {
             await Assert.ThrowsAsync<ArgumentNullException>(() => _sut.AddAsync(string.Empty, (byte[])null!));
@@ -363,7 +474,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public async Task AddBatchAsync_Adds_Every_Item_And_Returns_Ids()
         {
             _container.Setup(c => c.GetBlobClient(It.IsAny<string>()))
-                .Returns<string>(n => StorageTestHelpers.Blob("" + n).Object);
+                .Returns<string>(n => StorageTestHelpers.Blob(string.Empty + n).Object);
 
             var ids = await _sut.AddBatchAsync(new[] { "a", "b", "c", "d" }, 2);
 
@@ -376,7 +487,7 @@ namespace Bet.Extensions.UnitTest.AzureStorage
         public async Task AddBatchAsync_Partial_Last_Batch_Returns_One_Id_Per_Item()
         {
             _container.Setup(c => c.GetBlobClient(It.IsAny<string>()))
-                .Returns<string>(n => StorageTestHelpers.Blob("" + n).Object);
+                .Returns<string>(n => StorageTestHelpers.Blob(string.Empty + n).Object);
 
             var ids = await _sut.AddBatchAsync(new[] { "a", "b", "c" }, 2);
 
@@ -439,9 +550,24 @@ namespace Bet.Extensions.UnitTest.AzureStorage
                 NullLogger<StorageBlob<StorageBlobOptions>>.Instance);
         }
 
+        private async Task<T> RoundTripAsync<T>(T value)
+        {
+            var blob = StorageTestHelpers.Blob("rt");
+            _container.Setup(c => c.GetBlobClient("rt")).Returns(blob.Object);
+            string? text = null;
+            blob.Setup(b => b.UploadAsync(It.IsAny<Stream>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
+                .Callback<Stream, BlobUploadOptions, CancellationToken>((s, _, __) => text = new StreamReader(s).ReadToEnd())
+                .ReturnsAsync((Azure.Response<BlobContentInfo>)null!);
+
+            await _sut.AddAsync(string.Empty, (object)value!, "rt");
+            SetupBlobContent("rt", text!);
+
+            return await _sut.GetAsync<T>("k", "rt");
+        }
+
         private void SetupBlobContent(string blobName, string content)
         {
-            var blob = StorageTestHelpers.Blob("" + blobName);
+            var blob = StorageTestHelpers.Blob(string.Empty + blobName);
             blob.Setup(b => b.ExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(StorageTestHelpers.Resp(true));
             blob.Setup(b => b.DownloadToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
                 .Callback<Stream, CancellationToken>((s, _) =>
@@ -451,6 +577,19 @@ namespace Bet.Extensions.UnitTest.AzureStorage
                 })
                 .ReturnsAsync(StorageTestHelpers.RawResponse());
             _container.Setup(c => c.GetBlobClient(blobName)).Returns(blob.Object);
+        }
+
+        private sealed class StubHandler : System.Net.Http.HttpMessageHandler
+        {
+            private readonly List<Uri> _requests;
+
+            public StubHandler(List<Uri> requests) => _requests = requests;
+
+            protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                _requests.Add(request.RequestUri!);
+                return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Created) { Content = new System.Net.Http.StringContent(string.Empty) });
+            }
         }
     }
 }

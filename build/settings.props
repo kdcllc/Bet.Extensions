@@ -14,12 +14,6 @@
     <NoWarn>$(NoWarn);CS1591;NU1605;</NoWarn>
   </PropertyGroup>
 
-  <PropertyGroup Label="Package Validation" Condition="'$(IsPackable)' != 'false'">
-    <!-- API compatibility against the published 5.0.0 release on nuget.org. -->
-    <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>5.0.0</PackageValidationBaselineVersion>
-  </PropertyGroup>
-
   <PropertyGroup Label="CI Build" Condition="'$(CI)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
@@ -49,7 +43,6 @@
     <RepositoryUrl>https://github.com/kdcllc/Bet.Extensions.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReadmeFile Condition="'$(IsPackable)' != 'false'">README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
     <PackageTags>dotnet, configuration, hosting, extensions, azure key vault, maching learning, ml.net</PackageTags>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>

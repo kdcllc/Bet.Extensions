@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -10,6 +11,8 @@ using Bet.Extensions.ML.DataLoaders.ModelLoaders;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
+
+using Newtonsoft.Json;
 
 namespace Bet.Extensions.ML.Azure.ModelLoaders
 {
@@ -77,7 +80,20 @@ namespace Bet.Extensions.ML.Azure.ModelLoaders
 
         public override async Task SaveResultAsync<TResult>(TResult result, CancellationToken cancellationToken)
         {
-            await _storageBlob.AddAsync(Options.ModelName, result!, Options.ModelResultFileName, cancellationToken);
+            if (result == null)
+            {
+                throw new ArgumentNullException(nameof(result));
+            }
+
+            // always JSON, so ModelLoader can deserialize simple results too.
+            var content = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(result));
+
+            await _storageBlob.AddAsync(
+                Options.ModelName,
+                content,
+                Options.ModelResultFileName,
+                contentType: "application/json",
+                cancellationToken: cancellationToken);
         }
 
         protected virtual void Dispose(bool disposing)

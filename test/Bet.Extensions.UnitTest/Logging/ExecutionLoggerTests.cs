@@ -45,7 +45,7 @@ namespace Bet.Extensions.UnitTest.Logging
                 x => x.Log(
                     LogLevel.Debug,
                     It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("[Executing][MyMethod]")),
+                    It.Is<It.IsAnyType>((v, t) => v.ToString() !.Contains("[Executing][MyMethod]")),
                     null,
                     It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
                 Times.Once);
@@ -66,7 +66,7 @@ namespace Bet.Extensions.UnitTest.Logging
                 x => x.Log(
                     LogLevel.Error,
                     It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("[Executing][Boom]")),
+                    It.Is<It.IsAnyType>((v, t) => v.ToString() !.Contains("[Executing][Boom]")),
                     failure,
                     It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
                 Times.Once);
