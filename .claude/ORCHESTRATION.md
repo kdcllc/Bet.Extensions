@@ -167,6 +167,10 @@ At the same moment the orchestrator saves `git rev-parse HEAD` to
 | `csharp-xunit` | Supporting | xUnit unit-testing best practices, including data-driven tests (`github/awesome-copilot`) |
 | `dotnet-upgrade` | Supporting | .NET framework upgrade analysis and execution (netstandard/net6.0 → newer TFMs) (`github/awesome-copilot`) |
 | `multi-stage-dockerfile` | Supporting | Optimized multi-stage Dockerfiles (Dockerfile, docker-compose*.yml) (`github/awesome-copilot`) |
+| `github-actions-templates` | Supporting | GitHub Actions workflow templates for CI/build/publish (`.github/workflows/`) (`wshobson/agents`) |
+| `github-actions-hardening` | Supporting | Security review and hardening of GitHub Actions workflows: injection, pinning, token scopes (`github/awesome-copilot`) |
+| `documentation-writer` | Supporting | Technical documentation for docs/, README.md and package READMEs (`github/awesome-copilot`) |
+| `documentation-and-adrs` | Supporting | Documentation and architecture decision records (`addyosmani/agent-skills`) |
 
 > `goal-criteria`, `task-criteria`, `qa-criteria`, `test-ladder`, `dispatch-budget`, `align-docs`,
 > `ship-pr`, and `auto-loop` set `disable-model-invocation: true` — they load via
